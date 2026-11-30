@@ -1,5 +1,5 @@
-import { db, uid, exportAll, importAll, setSessionHook } from './db.js';
-import { initSync, syncNow, setToken, hasToken, markDirty, status as syncStatus } from './sync.js';
+import { db, uid, exportAll, importAll, setSessionHook, setDayHook } from './db.js';
+import { initSync, syncNow, setToken, hasToken, markDirty, markDay, status as syncStatus } from './sync.js';
 import { EX, dayPlan, baseItems, variantOf, alternatives, phaseFor, DAY_KEYS, DAY_SHORT, COND_VARIANTS, MAIN_LIFTS,
   registerCustom, isBanned, PATTERN_NAMES, DRILLS, rampSets } from './plan.js';
 import { dateKey, parseKey, addDays, mondayOf, weekNumber, fmtShort, fmtNum, fmtKg, fmtClock,
@@ -13,7 +13,7 @@ const S = {
   sheet: null, toast: null, q: '', offResults: [], offState: '', tab: 'ostatnie', g: null, endPain: null,
   progTab: 'sila', dietDate: dateKey(), open: {}, dt: null, gw: 0,
 };
-const APP_VERSION = '6';
+const APP_VERSION = '7';
 const MEALS = [['sniadanie', 'Śniadanie'], ['obiad', 'Obiad'], ['kolacja', 'Kolacja'], ['przekaski', 'Przekąski']];
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1027,7 +1027,7 @@ app.addEventListener('change', async e => {
   history.replaceState({ route: 'dzis', p: {} }, '');
   if (S.active) keepScreen(true);
   render();
-  setSessionHook(markDirty);
+  setSessionHook(markDirty); setDayHook(markDay);
   await initSync(async changed => {
     if (changed) S.sessions = (await db.all('sessions')).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
     if (changed || S.sheet?.type === 'settings') render();

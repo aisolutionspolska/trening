@@ -5,6 +5,8 @@ import { raw } from './db.js';
 
 const API = (() => { try { return localStorage.getItem('syncApi'); } catch (e) { return null; } })()
   || 'https://api.github.com/repos/aisolutionspolska/trening-dane/contents/sesje';
+// Dieta i waga idą do sąsiedniego folderu dni/ (tylko wysyłka: źródłem jest telefon).
+const API_DAYS = API.replace(/\/sesje$/, '/dni');
 let token = null;
 let running = null;
 let again = false;
@@ -27,7 +29,19 @@ export async function setToken(t) {
     const dirty = (await raw.get('kv', 'sync.dirty')) || {};
     for (const s of await raw.all('sessions')) dirty[s.id] = true;
     await raw.put('kv', dirty, 'sync.dirty');
+    const dd = {};
+    for (const f of await raw.all('food')) if (f.date) dd[f.date] = true;
+    for (const k of await raw.keys('days')) if (typeof k === 'string') dd[k] = true;
+    await raw.put('kv', dd, 'sync.days');
   }
+}
+
+// Wołane przez db.js przy zmianie jedzenia albo dnia (waga, suplementy).
+export async function markDay(date) {
+  const dd = (await raw.get('kv', 'sync.days')) || {};
+  dd[date] = true;
+  await raw.put('kv', dd, 'sync.days');
+  clearTimeout(timer); timer = setTimeout(() => syncNow(), 1500);
 }
 
 // Wołane przez db.js przy każdej zmianie w 'sessions'.
@@ -49,6 +63,28 @@ export function syncNow() {
   if (running) { again = true; return running; }
   running = run().finally(() => { running = null; if (again) { again = false; syncNow(); } });
   return running;
+}
+
+async function pushDays() {
+  const dd = (await raw.get('kv', 'sync.days')) || {};
+  const dates = Object.keys(dd);
+  if (!dates.length) return;
+  const lr = await fetch(API_DAYS, { headers: headers(), cache: 'no-store' });
+  const list = lr.status === 404 ? [] : await lr.json();
+  const sha = Object.fromEntries((Array.isArray(list) ? list : []).map(f => [f.name, f.sha]));
+  const food = await raw.all('food');
+  for (const date of dates) {
+    const day = (await raw.get('days', date)) || {};
+    const body = { date, ...day, food: food.filter(f => f.date === date), updatedAt: Date.now() };
+    const name = `${date}.json`;
+    const pr = await fetch(`${API_DAYS}/${name}`, {
+      method: 'PUT', headers: headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ message: `Dzień ${date} (telefon)`, content: b64(JSON.stringify(body, null, 1)), ...(sha[name] ? { sha: sha[name] } : {}) }),
+    });
+    if (pr.ok) delete dd[date];
+    else if (pr.status !== 409 && pr.status !== 422) throw new Error('Wysyłanie dnia: ' + pr.status);
+  }
+  await raw.put('kv', dd, 'sync.days');
 }
 
 async function run() {
@@ -91,6 +127,7 @@ async function run() {
     }
     await raw.put('kv', dirty, 'sync.dirty');
     await raw.put('kv', shas, 'sync.shas');
+    await pushDays();
     if (!again) retryLeft = 2;
     Object.assign(status, { ok: true, at: Date.now(), err: null });
   } catch (e) {

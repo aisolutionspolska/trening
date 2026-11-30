@@ -46,9 +46,13 @@ export const raw = {
   put: (store, value, key) => tx(store, 'readwrite', os => key === undefined ? os.put(value) : os.put(value, key)),
   del: (store, key) => tx(store, 'readwrite', os => os.delete(key)),
   all: (store) => tx(store, 'readonly', os => os.getAll()),
+  keys: (store) => tx(store, 'readonly', os => os.getAllKeys()),
 };
 let sessionHook = null;
+let dayHook = null;
 export const setSessionHook = f => { sessionHook = f; };
+// Dieta i waga: zmiana wpisu jedzenia albo dnia oznacza dzień do wysłania (dni/<data>.json).
+export const setDayHook = f => { dayHook = f; };
 
 export const db = {
   get: (store, key) => tx(store, 'readonly', os => os.get(key)),
@@ -56,11 +60,15 @@ export const db = {
     if (store === 'sessions') value.updatedAt = Date.now();
     const r = await tx(store, 'readwrite', os => key === undefined ? os.put(value) : os.put(value, key));
     if (store === 'sessions') sessionHook?.(value.id, false);
+    if (store === 'food' && value?.date) dayHook?.(value.date);
+    if (store === 'days' && typeof key === 'string') dayHook?.(key);
     return r;
   },
   del: async (store, key) => {
+    const old = store === 'food' ? await tx(store, 'readonly', os => os.get(key)) : null;
     const r = await tx(store, 'readwrite', os => os.delete(key));
     if (store === 'sessions') sessionHook?.(key, true);
+    if (old?.date) dayHook?.(old.date);
     return r;
   },
   all: (store) => tx(store, 'readonly', os => os.getAll()),
