@@ -1,5 +1,5 @@
 // Service worker: aplikacja działa bez internetu (np. na siłowni).
-const VERSION = 'trening-v7';
+const VERSION = 'trening-v8';
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/db.js', './js/plan.js', './js/logic.js', './js/food.js', './js/sync.js',

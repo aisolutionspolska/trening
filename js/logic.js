@@ -96,3 +96,12 @@ export function macros(entry) {
 export function sumMacros(entries) {
   return entries.reduce((a, e) => { const m = macros(e); a.kcal += m.kcal; a.p += m.p; a.c += m.c; a.f += m.f; return a; }, { kcal: 0, p: 0, c: 0, f: 0 });
 }
+
+// ---------- posiłki (zestawy produktów) ----------
+export function mealSum(items) {
+  return (items || []).reduce((a, i) => { const m = macros(i); a.grams += i.grams || 0; a.kcal += m.kcal; a.p += m.p; a.c += m.c; a.f += m.f; return a; }, { grams: 0, kcal: 0, p: 0, c: 0, f: 0 });
+}
+export function mealPer100(items) {
+  const s = mealSum(items); const g = s.grams || 1;
+  return { kcal: s.kcal / g * 100, p: s.p / g * 100, c: s.c / g * 100, f: s.f / g * 100 };
+}

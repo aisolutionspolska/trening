@@ -2,11 +2,15 @@
 // Każdy trening to plik sesje/<id>.json. Zegarek zapisuje tam to samo, więc oba widzą wszystko.
 // Usunięcie = plik z { id, deleted: true, updatedAt }. Wygrywa nowszy updatedAt.
 import { raw } from './db.js';
+import { mealSum, mealPer100 } from './logic.js';
 
 const API = (() => { try { return localStorage.getItem('syncApi'); } catch (e) { return null; } })()
   || 'https://api.github.com/repos/aisolutionspolska/trening-dane/contents/sesje';
 // Dieta i waga idą do sąsiedniego folderu dni/ (tylko wysyłka: źródłem jest telefon).
 const API_DAYS = API.replace(/\/sesje$/, '/dni');
+// Moje posiłki w obie strony: posilki/<id>.json. Trener z Telegrama dopisuje tam propozycje AI
+// i w polu log zjedzone posiłki (data, godzina, pora), które aplikacja zamienia na wpisy w dniu.
+const API_MEALS = API.replace(/\/sesje$/, '/posilki');
 let token = null;
 let running = null;
 let again = false;
@@ -33,6 +37,10 @@ export async function setToken(t) {
     for (const f of await raw.all('food')) if (f.date) dd[f.date] = true;
     for (const k of await raw.keys('days')) if (typeof k === 'string') dd[k] = true;
     await raw.put('kv', dd, 'sync.days');
+    const md = (await raw.get('kv', 'sync.mdirty')) || {};
+    for (const m of await raw.all('meals')) md[m.id] = true;
+    await raw.put('kv', md, 'sync.mdirty');
+    await raw.put('kv', {}, 'sync.mshas');
   }
 }
 
@@ -41,6 +49,14 @@ export async function markDay(date) {
   const dd = (await raw.get('kv', 'sync.days')) || {};
   dd[date] = true;
   await raw.put('kv', dd, 'sync.days');
+  clearTimeout(timer); timer = setTimeout(() => syncNow(), 1500);
+}
+
+// Wołane przez db.js przy każdej zmianie w 'meals'.
+export async function markMeal(id, deleted) {
+  const dirty = (await raw.get('kv', 'sync.mdirty')) || {};
+  dirty[id] = deleted ? { deleted: true, updatedAt: Date.now() } : true;
+  await raw.put('kv', dirty, 'sync.mdirty');
   clearTimeout(timer); timer = setTimeout(() => syncNow(), 1500);
 }
 
@@ -87,6 +103,76 @@ async function pushDays() {
   await raw.put('kv', dd, 'sync.days');
 }
 
+// Wpis w dniu zrobiony z posiłku (z Moich posiłków albo z Telegrama).
+export function entryFromMeal(m, extra) {
+  return { name: m.name, grams: Math.round(mealSum(m.items).grams), per100: mealPer100(m.items), items: JSON.parse(JSON.stringify(m.items || [])), mealRef: m.id, ...extra };
+}
+async function markDays(dates) {
+  if (!dates.length) return;
+  const dd = (await raw.get('kv', 'sync.days')) || {};
+  for (const d of dates) dd[d] = true;
+  await raw.put('kv', dd, 'sync.days');
+}
+
+async function syncMeals() {
+  let changed = false;
+  const shas = (await raw.get('kv', 'sync.mshas')) || {};
+  const done = (await raw.get('kv', 'sync.logDone')) || {};
+  const r = await fetch(API_MEALS, { headers: headers(), cache: 'no-store' });
+  const list = r.status === 404 ? [] : await r.json();
+  if (!Array.isArray(list)) throw new Error('GitHub (posiłki): ' + (list.message || r.status));
+  const touched = [];
+  for (const f of list) {
+    if (!f.name.endsWith('.json') || shas[f.name] === f.sha) continue;
+    const fr = await fetch(`${API_MEALS}/${encodeURIComponent(f.name)}`, { headers: headers(), cache: 'no-store' });
+    if (!fr.ok) continue;
+    let rec; try { rec = JSON.parse(fromB64((await fr.json()).content)); } catch (e) { shas[f.name] = f.sha; continue; }
+    if (!rec.id) rec.id = f.name.replace(/\.json$/, '');
+    const local = await raw.get('meals', rec.id);
+    const newer = !local || (local.updatedAt || 0) < (rec.updatedAt || 0);
+    if (rec.deleted) { if (local && newer) { await raw.del('meals', rec.id); changed = true; } }
+    else {
+      if (newer) {
+        const m = { ...rec }; delete m.deleted;
+        await raw.put('meals', m); changed = true;
+        // wpisy dodane automatycznie z Telegrama idą za poprawkami posiłku
+        for (const e of await raw.all('food')) if (e.mealRef === m.id && e.auto) {
+          await raw.put('food', { ...e, ...entryFromMeal(m, {}) }); touched.push(e.date);
+        }
+      }
+      const meal = newer ? rec : local;
+      for (const l of rec.log || []) {
+        const key = `${rec.id}|${l.date}|${l.time || ''}|${l.meal || ''}`;
+        if (done[key] || !l.date) continue;
+        const e = entryFromMeal(meal, { id: 'log-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: l.date, meal: l.meal || 'przekaski', time: l.time || null, auto: true, t: Date.now() });
+        await raw.put('food', e); touched.push(l.date); done[key] = true; changed = true;
+      }
+    }
+    shas[f.name] = f.sha;
+  }
+  await markDays([...new Set(touched)]);
+  await raw.put('kv', done, 'sync.logDone');
+  // lokalne zmiany
+  const dirty = (await raw.get('kv', 'sync.mdirty')) || {};
+  for (const id of Object.keys(dirty)) {
+    const name = `${id}.json`;
+    const local = await raw.get('meals', id);
+    const body = local ? local : dirty[id] === true ? null : { id, deleted: true, updatedAt: dirty[id].updatedAt };
+    if (!body) { delete dirty[id]; continue; }
+    if (!shas[name]) { const h = await fetch(`${API_MEALS}/${encodeURIComponent(name)}`, { headers: headers(), cache: 'no-store' }); if (h.ok) shas[name] = (await h.json()).sha; }
+    const pr = await fetch(`${API_MEALS}/${encodeURIComponent(name)}`, {
+      method: 'PUT', headers: headers({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ message: `${body.deleted ? 'Usunięty posiłek' : 'Posiłek'} ${body.name || id} (telefon)`, content: b64(JSON.stringify(body, null, 1)), ...(shas[name] ? { sha: shas[name] } : {}) }),
+    });
+    if (pr.ok) { shas[name] = (await pr.json()).content.sha; delete dirty[id]; }
+    else if (pr.status === 409 || pr.status === 422) { delete shas[name]; again = retryLeft-- > 0; }
+    else throw new Error('Wysyłanie posiłku: ' + pr.status);
+  }
+  await raw.put('kv', dirty, 'sync.mdirty');
+  await raw.put('kv', shas, 'sync.mshas');
+  return changed;
+}
+
 async function run() {
   let changed = false;
   try {
@@ -127,6 +213,7 @@ async function run() {
     }
     await raw.put('kv', dirty, 'sync.dirty');
     await raw.put('kv', shas, 'sync.shas');
+    if (await syncMeals()) changed = true;
     await pushDays();
     if (!again) retryLeft = 2;
     Object.assign(status, { ok: true, at: Date.now(), err: null });

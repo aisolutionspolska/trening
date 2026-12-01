@@ -1,7 +1,7 @@
 // Prosta warstwa IndexedDB: wszystkie dane zostają w telefonie / komputerze.
 const DB_NAME = 'trening';
-const DB_VER = 1;
-const STORES = ['kv', 'days', 'sessions', 'food', 'products'];
+const DB_VER = 2;
+const STORES = ['kv', 'days', 'sessions', 'food', 'products', 'meals'];
 let dbp = null;
 
 function open() {
@@ -21,6 +21,7 @@ function open() {
         f.createIndex('date', 'date');
       }
       if (!db.objectStoreNames.contains('products')) db.createObjectStore('products', { keyPath: 'id' });
+      if (!db.objectStoreNames.contains('meals')) db.createObjectStore('meals', { keyPath: 'id' });
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -50,16 +51,20 @@ export const raw = {
 };
 let sessionHook = null;
 let dayHook = null;
+let mealHook = null;
 export const setSessionHook = f => { sessionHook = f; };
 // Dieta i waga: zmiana wpisu jedzenia albo dnia oznacza dzień do wysłania (dni/<data>.json).
 export const setDayHook = f => { dayHook = f; };
+// Moje posiłki: każda zmiana idzie do posilki/<id>.json.
+export const setMealHook = f => { mealHook = f; };
 
 export const db = {
   get: (store, key) => tx(store, 'readonly', os => os.get(key)),
   put: async (store, value, key) => {
-    if (store === 'sessions') value.updatedAt = Date.now();
+    if (store === 'sessions' || store === 'meals') value.updatedAt = Date.now();
     const r = await tx(store, 'readwrite', os => key === undefined ? os.put(value) : os.put(value, key));
     if (store === 'sessions') sessionHook?.(value.id, false);
+    if (store === 'meals') mealHook?.(value.id, false);
     if (store === 'food' && value?.date) dayHook?.(value.date);
     if (store === 'days' && typeof key === 'string') dayHook?.(key);
     return r;
@@ -68,6 +73,7 @@ export const db = {
     const old = store === 'food' ? await tx(store, 'readonly', os => os.get(key)) : null;
     const r = await tx(store, 'readwrite', os => os.delete(key));
     if (store === 'sessions') sessionHook?.(key, true);
+    if (store === 'meals') mealHook?.(key, true);
     if (old?.date) dayHook?.(old.date);
     return r;
   },

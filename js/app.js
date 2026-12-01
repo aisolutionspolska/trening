@@ -1,9 +1,9 @@
-import { db, uid, exportAll, importAll, setSessionHook, setDayHook } from './db.js';
-import { initSync, syncNow, setToken, hasToken, markDirty, markDay, status as syncStatus } from './sync.js';
+import { db, uid, exportAll, importAll, setSessionHook, setDayHook, setMealHook } from './db.js';
+import { initSync, syncNow, setToken, hasToken, markDirty, markDay, markMeal, entryFromMeal, status as syncStatus } from './sync.js';
 import { EX, dayPlan, baseItems, variantOf, alternatives, phaseFor, DAY_KEYS, DAY_SHORT, COND_VARIANTS, MAIN_LIFTS,
   registerCustom, isBanned, PATTERN_NAMES, DRILLS, rampSets } from './plan.js';
 import { dateKey, parseKey, addDays, mondayOf, weekNumber, fmtShort, fmtNum, fmtKg, fmtClock,
-  FEEL, targetFor, bestSet, e1rm, macros, sumMacros } from './logic.js';
+  FEEL, targetFor, bestSet, e1rm, macros, sumMacros, mealSum, pad } from './logic.js';
 import { BASE, searchOFF, byBarcode, canScan } from './food.js';
 
 // ---------------- stan ----------------
@@ -12,9 +12,11 @@ const S = {
   route: 'dzis', p: {}, settings: null, days: {}, sessions: [], food: [], products: [], active: null,
   sheet: null, toast: null, q: '', offResults: [], offState: '', tab: 'ostatnie', g: null, endPain: null,
   progTab: 'sila', dietDate: dateKey(), open: {}, dt: null, gw: 0,
+  meals: [], mealTime: null, mealFilter: 'all', draft: null,
 };
-const APP_VERSION = '7';
-const MEALS = [['sniadanie', 'Śniadanie'], ['obiad', 'Obiad'], ['kolacja', 'Kolacja'], ['przekaski', 'Przekąski']];
+const APP_VERSION = '8';
+const MEALS = [['sniadanie', 'Śniadanie'], ['drugie', '2. śniadanie'], ['obiad', 'Obiad'], ['kolacja', 'Kolacja'], ['przekaski', 'Przekąski']];
+const OPTIONAL = new Set(['drugie', 'przekaski']);
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -30,6 +32,7 @@ async function load() {
   S.sessions = (await db.all('sessions')).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
   S.food = await db.all('food');
   S.products = await db.all('products');
+  S.meals = (await db.all('meals')).filter(m => !m.deleted);
   S.active = (await db.get('kv', 'active')) || null;
   applyTheme();
 }
@@ -164,7 +167,7 @@ screens.dzis = () => {
     </section>` : ''}
   </main>${nav('dzis')}`;
 };
-function mealNow() { const h = new Date().getHours(); return h < 11 ? 'sniadanie' : h < 16 ? 'obiad' : h < 21 ? 'kolacja' : 'przekaski'; }
+function mealNow() { const d = new Date(); const m = d.getHours() * 60 + d.getMinutes(); return m < 630 ? 'sniadanie' : m < 750 ? 'drugie' : m < 960 ? 'obiad' : m < 1260 ? 'kolacja' : 'przekaski'; }
 
 // ---------- Trening: siatka mikrocyklu ----------
 function squares(n, filled, extra = 0) {
@@ -421,15 +424,25 @@ screens.zapis = () => {
 // ---------- Dieta ----------
 screens.dieta = () => {
   const k = S.dietDate; const d = parseKey(k); const entries = foodOn(k); const tot = sumMacros(entries);
-  const isToday = k === tKey();
-  const meals = MEALS.map(([id, name]) => {
-    const list = entries.filter(e => e.meal === id);
-    const kc = sumMacros(list).kcal;
+  const isToday = k === tKey(); const now = mealNow();
+  const picks = isToday && !entries.some(e => e.meal === now) ? quickPicks(now) : [];
+  const sections = MEALS.map(([id, name]) => {
+    if (picks.length && id === now) return `<section class="sec" style="gap:0;padding-top:10px;border-top-width:2px">
+      <div class="row" style="height:40px"><b class="lb k" style="font-size:12px">${name} · ${hhmm()}</b><span class="sm mut">zwykle jesz</span></div>
+      ${picks.map(x => x.m ? mealRow(x.m, id) : prodRow(x.p)).join('')}
+      <button class="li" style="min-height:50px" data-a="addFood" data-meal="${id}"><span>Coś innego<small>moje posiłki, produkty, skaner</small></span><span class="end">${ic('next', 20)}</span></button>
+      <div class="sm mut" style="padding-top:8px">Albo wyślij zdjęcie lub opis posiłku botowi na Telegramie.</div>
+    </section>`;
+    const list = entries.filter(e => e.meal === id).sort((a, b) => (entryTime(a) || '99').localeCompare(entryTime(b) || '99') || a.t - b.t);
+    if (!list.length && OPTIONAL.has(id)) return `<div class="row" style="height:40px;border-top:1px solid var(--line)"><span class="lb">${name} · opcjonalnie</span><button class="sq" style="width:32px;height:32px;border-color:var(--line)" data-a="addFood" data-meal="${id}" aria-label="Dodaj: ${name}">${ic('plus', 14, 2)}</button></div>`;
+    const kc = sumMacros(list).kcal; const prods = list.filter(e => !e.mealRef);
     return `<section class="sec" style="gap:0;padding-top:10px">
       <div class="row" style="height:40px"><b class="lb k" style="font-size:12px">${name}${list.length ? ` · ${fmtNum(kc)}` : ''}</b><button class="sq" style="width:36px;height:36px" data-a="addFood" data-meal="${id}" aria-label="Dodaj: ${name}">${ic('plus', 16, 2)}</button></div>
-      ${list.map(e => `<button class="li" style="min-height:46px" data-a="editFood" data-id="${e.id}"><span>${esc(e.name)} <small style="display:inline">· ${fmtNum(e.grams)} g</small></span><span class="end">${fmtNum(macros(e).kcal)}</span></button>`).join('')}
+      ${list.map(entryRow).join('')}
+      ${prods.length >= 2 ? `<button class="lnk" style="align-self:flex-start;padding-left:0;font-size:13px" data-a="saveSlotMeal" data-meal="${id}">Zapisz jako mój posiłek</button>` : ''}
     </section>`;
   }).join('');
+  const mine = S.meals.length; const toCheck = S.meals.filter(m => m.status === 'ai').length;
   return `<main class="scr has-nav" style="gap:14px">
     <div class="row" style="align-items:flex-end">
       <h1>${isToday ? 'Dieta' : fmtShort(d)}</h1>
@@ -440,9 +453,74 @@ screens.dieta = () => {
       <div><div class="n" style="font-size:30px;font-stretch:125%;line-height:1">${fmtNum(tot.p)} g</div><div class="mut sm" style="margin-top:4px">/ ${fmtNum(S.settings.protein)} g białka</div><div class="bar t3" style="margin-top:8px"><i style="width:${pct(tot.p, S.settings.protein)}%"></i></div></div>
     </div>
     <div class="mut sm" style="margin-top:-4px">W ${fmtNum(tot.c)} g · T ${fmtNum(tot.f)} g</div>
-    ${meals}
+    <button class="li" style="border-top:1px solid var(--line2)" data-a="nav" data-r="posilki"><span><b style="font-weight:650">Moje posiłki</b><small>${mine ? `${mine} zapisane${toCheck ? ` · ${toCheck} do zatwierdzenia` : ''}` : 'zapisane posiłki do szybkiego dodawania'}</small></span><span class="end">${ic('next', 20)}</span></button>
+    ${sections}
   </main>${nav('dieta')}`;
 };
+
+// ---------- Moje posiłki ----------
+const mealById = id => S.meals.find(m => m.id === id);
+const hhmm = (d = new Date()) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const entryTime = e => e.time || (e.t && e.time !== null && dateKey(new Date(e.t)) === e.date ? hhmm(new Date(e.t)) : '');
+const defaultTime = () => S.dietDate === tKey() ? hhmm() : '';
+const curTime = () => S.mealTime ?? defaultTime();
+const r10 = v => Math.round(v / 10) * 10;
+const aiBadge = m => m && m.status === 'ai' ? `<span class="pill ai">AI ±${Math.round((m.margin || .15) * 100)}%</span>` : '';
+const kcalPM = (m, items = m.items) => { const k = mealSum(items).kcal; return `${fmtNum(r10(k))} kcal ±${fmtNum(Math.max(10, r10(k * (m.margin || .05))))}`; };
+function entryRow(e) {
+  const m = e.mealRef && mealById(e.mealRef); const t = entryTime(e);
+  return `<button class="li" style="min-height:48px" data-a="${e.mealRef ? 'openEntryMeal' : 'editFood'}" data-id="${e.id}"><span>${t ? `<span class="tm">${t}</span> · ` : ''}${esc(e.name)}${aiBadge(m)} <small style="display:inline">· ${fmtNum(e.grams)} g</small></span><span class="end">${fmtNum(macros(e).kcal)}</span></button>`;
+}
+function mealRow(m, slot) {
+  const s = mealSum(m.items);
+  return `<div class="li" style="grid-template-columns:minmax(0,1fr) 44px;min-height:58px"><button style="background:none;border:0;padding:0;text-align:left;font-size:15px;line-height:1.25" data-a="openMeal" data-id="${esc(m.id)}">${esc(m.name)}${aiBadge(m)}<small>${kcalPM(m)} · ${fmtNum(s.p)} g białka${m.uses ? ` · ${m.uses}×` : ''}</small></button>
+    <button class="sq" data-a="addMeal" data-id="${esc(m.id)}" data-meal="${slot}" aria-label="Dodaj ${esc(m.name)}">${ic('plus', 16, 2)}</button></div>`;
+}
+const mealsSorted = () => [...S.meals].sort((a, b) => (a.status === 'ai') - (b.status === 'ai') || (b.uses || 0) - (a.uses || 0) || a.name.localeCompare(b.name, 'pl'));
+function quickPicks(slot) {
+  const ms = S.meals.filter(m => m.status === 'ok' && (m.slots?.[slot] || 0) > 0)
+    .sort((a, b) => b.slots[slot] - a.slots[slot] || (b.uses || 0) - (a.uses || 0)).slice(0, 3).map(m => ({ m }));
+  if (ms.length >= 3) return ms;
+  const cnt = {}; for (const f of S.food) if (f.meal === slot && f.productId && !f.mealRef) cnt[f.productId] = (cnt[f.productId] || 0) + 1;
+  const ps = Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(([id]) => productById(id)).filter(Boolean).slice(0, 3 - ms.length).map(p => ({ p }));
+  return [...ms, ...ps];
+}
+screens.posilki = () => {
+  const n = S.meals.filter(m => m.status === 'ai').length;
+  const list = mealsSorted().filter(m => S.mealFilter !== 'ai' || m.status === 'ai');
+  if (S.mealFilter === 'ai') list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  return `<main class="scr" style="gap:14px">
+    <div class="top"><button class="ib" data-a="back" aria-label="Wróć">${ic('back')}</button><span style="font-size:14px;font-weight:600">Moje posiłki</span><span style="width:44px"></span></div>
+    <div class="seg" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button class="${S.mealFilter !== 'ai' ? 'on' : ''}" data-a="mealFilter" data-f="all">Wszystkie</button><button class="${S.mealFilter === 'ai' ? 'on' : ''}" data-a="mealFilter" data-f="ai">Do zatwierdzenia · ${n}</button></div>
+    <div>${list.map(m => `<button class="li" data-a="openMeal" data-id="${esc(m.id)}"><span>${esc(m.name)}${m.status === 'ai' ? aiBadge(m) : '<span class="pill ok">Ustalone</span>'}<small>${kcalPM(m)} · ${fmtNum(mealSum(m.items).p)} g białka</small></span><span class="end">${m.uses ? `<b class="n" style="display:block;color:var(--ink);font-size:15px">${m.uses}×</b>jedzony` : ''}</span></button>`).join('')
+      || `<div class="empty">${S.mealFilter === 'ai' ? 'Wszystko zatwierdzone.' : nb('Pusto. Posiłek dodasz zdjęciem albo opisem do bota na Telegramie albo przyciskiem „Zapisz jako mój posiłek” pod posiłkiem w dniu.')}</div>`}</div>
+  </main>`;
+};
+screens.posilek = () => {
+  const entry = S.p.entryId ? S.food.find(f => f.id === S.p.entryId) : null;
+  const m = mealById(S.p.id || entry?.mealRef);
+  if (!entry && !m) return screens.posilki();
+  if (!S.draft) S.draft = clone(entry ? (entry.items?.length ? entry.items : m?.items || []) : m.items);
+  const items = S.draft; const s = mealSum(items); const ai = m?.status === 'ai'; const margin = m?.margin || .05;
+  const slot = entry ? entry.meal : (S.p.meal || mealNow()); const slotName = MEALS.find(x => x[0] === slot)?.[1] || 'Posiłek';
+  return `<main class="scr" style="gap:16px">
+    <div class="top"><button class="ib" data-a="back" aria-label="Wróć">${ic('back')}</button><span class="lb ${ai ? '' : 'k'}" style="${ai ? 'color:var(--accent)' : ''}">${ai ? `Propozycja AI · ±${Math.round(margin * 100)}%` : m ? 'Mój posiłek' : slotName}</span><span style="width:44px"></span></div>
+    <div><div class="h2">${esc(entry?.name || m.name)}</div><div class="mut sm" style="margin-top:6px">${m?.src ? esc(m.src) : m ? `Jedzony ${m.uses || 0}×` : ''}</div></div>
+    <div><span class="n" style="font-size:52px;font-stretch:125%;line-height:1">${fmtNum(r10(s.kcal))}</span> ${m ? `<span style="font-size:20px;font-weight:600;color:${ai ? 'var(--accent)' : 'var(--mut)'}">±${fmtNum(Math.max(10, r10(s.kcal * margin)))}</span>` : ''} <span class="mut">kcal</span></div>
+    <div class="grid4">${[['białko', s.p], ['węgle', s.c], ['tłuszcz', s.f], ['razem', s.grams]].map(([l, v]) => `<div><div class="n" style="font-size:20px;line-height:1">${fmtNum(v)} g</div><div class="mut sm" style="margin-top:4px">${l}</div></div>`).join('')}</div>
+    ${entry ? timeField(curTimeFor(entry)) : ''}
+    <section class="sec" style="gap:0"><span class="lb k" style="margin-bottom:4px">Składniki${ai ? ' · popraw gramy' : ''}</span>
+      ${items.map((i, x) => `<div class="st"><div class="t">${esc(i.name)}<small>${fmtNum(macros(i).kcal)} kcal</small></div><button class="sq" data-a="mItem" data-x="${x}" data-d="-1" aria-label="Mniej: ${esc(i.name)}">${ic('minus', 16, 2)}</button><div class="v" style="font-size:18px">${fmtNum(i.grams)}<span class="sm mut"> g</span></div><button class="sq" data-a="mItem" data-x="${x}" data-d="1" aria-label="Więcej: ${esc(i.name)}">${ic('plus', 16, 2)}</button></div>`).join('')}
+    </section>
+    <div class="spacer"></div>
+    ${ai ? '<button class="pb" data-a="confirmMeal">Zatwierdź · zapisz na stałe</button>' : ''}
+    ${entry ? `<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button class="sb" style="height:56px" data-a="delFood" data-id="${entry.id}">Usuń z dnia</button><button class="${ai ? 'sb' : 'pb'}" style="height:56px" data-a="saveEntryMeal">Zapisz</button></div>`
+      : `<button class="${ai ? 'sb' : 'pb'}" style="${ai ? 'height:56px' : ''}" data-a="addMeal" data-id="${esc(m.id)}" data-meal="${slot}">Dodaj · ${slotName.toLowerCase()}${S.dietDate === tKey() ? ` · ${hhmm()}` : ''}</button>
+         <button class="lnk" style="align-self:center" data-a="delMeal" data-id="${esc(m.id)}">Usuń z moich posiłków</button>`}
+  </main>`;
+};
+const curTimeFor = e => S.mealTime ?? entryTime(e);
+const timeField = v => `<label class="input" for="mealTime" style="justify-content:space-between"><span><span class="lb k">Godzina</span> <span class="sm mut">opcjonalnie</span></span><input id="mealTime" type="time" value="${esc(v || '')}" style="flex:none;width:110px;text-align:right;font-size:18px;font-weight:650;font-stretch:115%"></label>`;
 
 // ---------- Dodaj ----------
 function allLocalProducts() { const ids = new Set(S.products.map(p => p.id)); return [...S.products, ...BASE.filter(b => !ids.has(b.id))]; }
@@ -458,18 +536,21 @@ screens.dodaj = () => {
   let body;
   if (q) {
     const loc = allLocalProducts().filter(p => p.name.toLowerCase().includes(q)).slice(0, 12);
-    body = `${loc.map(prodRow).join('')}
+    const ml = S.meals.filter(m => m.name.toLowerCase().includes(q)).slice(0, 6);
+    body = `${ml.map(m => mealRow(m, meal)).join('')}${loc.map(prodRow).join('')}
       ${S.offState === 'loading' ? '<div class="empty">Szukam…</div>' : S.offState === 'error' ? '<div class="empty">Wyszukiwarka bazy nie odpowiada. Zeskanuj kod albo dodaj produkt.</div>' : S.offResults.map(prodRow).join('') || (q.length >= 3 && S.offState === 'ok' && !loc.length ? '<div class="empty">Nic nie znaleziono.</div>' : '')}`;
   } else {
     let list;
-    if (S.tab === 'ostatnie') list = S.products.filter(p => p.lastUsed).sort((a, b) => b.lastUsed - a.lastUsed).slice(0, 20);
+    if (S.tab === 'posilki') list = null;
+    else if (S.tab === 'ostatnie') list = S.products.filter(p => p.lastUsed).sort((a, b) => b.lastUsed - a.lastUsed).slice(0, 20);
     else if (S.tab === 'moje') list = S.products.filter(p => p.source === 'own');
     else list = BASE;
-    body = `<div class="tabs">${[['ostatnie', 'Ostatnie'], ['moje', 'Moje'], ['baza', 'Podstawowe']].map(([id, l]) => `<button class="${S.tab === id ? 'on' : ''}" data-a="tab" data-t="${id}">${l}</button>`).join('')}</div>
-      <div>${list.map(prodRow).join('') || '<div class="empty">Pusto.</div>'}</div>`;
+    body = `<div class="tabs">${[['posilki', 'Posiłki'], ['ostatnie', 'Ostatnie'], ['moje', 'Moje'], ['baza', 'Podstawowe']].map(([id, l]) => `<button class="${S.tab === id ? 'on' : ''}" data-a="tab" data-t="${id}">${l}</button>`).join('')}</div>
+      <div>${list ? list.map(prodRow).join('') || '<div class="empty">Pusto.</div>' : mealsSorted().map(m => mealRow(m, meal)).join('') || `<div class="empty">${nb('Nie masz jeszcze zapisanych posiłków. Wyślij zdjęcie albo opis botowi na Telegramie albo zapisz posiłek z dnia przyciskiem „Zapisz jako mój posiłek”.')}</div>`}</div>`;
   }
   return `<main class="scr" style="gap:14px">
     <div class="top"><button class="ib" data-a="back" aria-label="Wróć">${ic('back')}</button><span style="font-size:14px;font-weight:600">${mealName}</span><span style="width:44px"></span></div>
+    ${timeField(curTime())}
     <label class="input">${ic('search', 18, 1.8)}<input type="search" id="q" data-in="q" placeholder="Szukaj produktu" aria-label="Szukaj produktu" value="${esc(S.q)}" autocomplete="off"></label>
     <div class="grid2" style="gap:8px"><button class="pb mid" data-a="scan">${ic('scan', 20)}Skanuj kod</button><button class="sb" style="height:52px" data-a="newProd">${ic('plus', 16, 2)}Nowy produkt</button></div>
     ${body}
@@ -497,6 +578,7 @@ screens.ilosc = () => {
     </div>
     <div class="grid4">${[['kcal', m.kcal], ['białko', m.p], ['węgle', m.c], ['tłuszcz', m.f]].map(([l, v]) => `<div><div class="n" style="font-size:24px;line-height:1">${fmtNum(v)}</div><div class="mut sm" style="margin-top:4px">${l}</div></div>`).join('')}</div>
     <div class="panel" style="font-size:14px"><strong>${fmtNum(tot.kcal + m.kcal)} / ${fmtNum(S.settings.kcal)} kcal · ${fmtNum(tot.p + m.p)} / ${fmtNum(S.settings.protein)} g</strong></div>
+    ${timeField(editing ? curTimeFor(editing) : curTime())}
     <div class="spacer"></div>
     ${editing ? `<div style="display:grid;grid-template-columns:1fr 2fr;gap:8px"><button class="sb" style="height:56px" data-a="delFood" data-id="${editing.id}">Usuń</button><button class="pb" data-a="saveFood" data-id="${editing.id}">Zapisz</button></div>`
       : `<button class="pb" data-a="addEntry" data-id="${esc(prod.id)}">Dodaj · ${mealName.toLowerCase()}</button>`}
@@ -635,6 +717,11 @@ function sheetHtml() {
         <button class="sq lg" data-a="wStep" data-d="0.1" aria-label="Plus 0,1 kg">${ic('plus', 18, 2)}</button></div>
       <div class="grid4">${[-1, -0.5, 0.5, 1].map(d => `<button class="sb" data-a="wStep" data-d="${d}">${d > 0 ? '+' : '−'}${fmtNum(Math.abs(d), 1)}</button>`).join('')}</div>
       <button class="pb" data-a="saveWeight">Zapisz</button>`;
+  } else if (sh.type === 'saveMeal') {
+    inner = `<div class="h2" style="font-size:24px">Zapisz jako mój posiłek</div>
+      <label class="field"><span class="lb k">Nazwa</span><input type="text" id="smName" value="${esc(sh.name || '')}"></label>
+      <div class="sm mut">${nb('Zapisze wszystkie produkty z tej pory dnia z gramaturą. Potem dodasz je jednym kliknięciem.')}</div>
+      <button class="pb" data-a="saveMealGo">Zapisz</button>`;
   } else if (sh.type === 'newProd') {
     inner = `<div class="h2" style="font-size:24px">Nowy produkt</div>
       <label class="field"><span class="lb k">Nazwa</span><input type="text" id="npName" value="${esc(sh.name || '')}"></label>
@@ -773,8 +860,15 @@ async function rememberProduct(p, grams) {
   await db.put('products', rec); S.products = [...S.products.filter(x => x.id !== p.id), rec];
 }
 async function addEntry(p, grams, meal) {
-  const e = { id: uid(), date: S.dietDate, meal, name: p.name, grams, per100: p.per100, productId: p.id, t: Date.now() };
+  const e = { id: uid(), date: S.dietDate, meal, time: curTime() || null, name: p.name, grams, per100: p.per100, productId: p.id, t: Date.now() };
   await db.put('food', e); S.food.push(e); await rememberProduct(p, grams);
+  return e;
+}
+async function saveMeal(m) { await db.put('meals', m); S.meals = [...S.meals.filter(x => x.id !== m.id), m]; }
+async function addMealEntry(m, slot) {
+  const e = entryFromMeal(m, { id: uid(), date: S.dietDate, meal: slot, time: curTime() || null, t: Date.now() });
+  await db.put('food', e); S.food.push(e);
+  m.uses = (m.uses || 0) + 1; m.slots = { ...(m.slots || {}), [slot]: (m.slots?.[slot] || 0) + 1 }; m.lastUsed = Date.now(); await saveMeal(m);
   return e;
 }
 const undoFood = e => async () => { await db.del('food', e.id); S.food = S.food.filter(f => f.id !== e.id); render(); };
@@ -951,18 +1045,61 @@ const A = {
   pain: d => { S.endPain = Number(d.n); render(); },
   saveSession: () => saveSession(),
   // dieta
-  addFood: d => { S.q = ''; S.offResults = []; S.offState = ''; S.tab = S.products.some(p => p.lastUsed) ? 'ostatnie' : 'baza'; go('dodaj', { meal: d.meal }); },
+  addFood: d => { S.q = ''; S.offResults = []; S.offState = ''; S.mealTime = null; S.tab = S.meals.some(m => m.status === 'ok') ? 'posilki' : S.products.some(p => p.lastUsed) ? 'ostatnie' : 'baza'; go('dodaj', { meal: d.meal }); },
+  // moje posiłki
+  mealFilter: d => { S.mealFilter = d.f; render(); },
+  openMeal: d => { S.draft = null; S.mealTime = null; go('posilek', { id: d.id, meal: S.p.meal }); },
+  openEntryMeal: d => { S.draft = null; S.mealTime = null; go('posilek', { entryId: d.id }); },
+  mItem: d => { const it = S.draft[Number(d.x)]; const st = it.grams <= 30 ? 5 : it.grams >= 200 ? 25 : 10; it.grams = Math.max(0, (it.grams || 0) + st * Number(d.d)); render(); },
+  addMeal: async d => {
+    const m = mealById(d.id); if (!m) return;
+    if (S.route === 'posilek' && S.draft && JSON.stringify(S.draft) !== JSON.stringify(m.items)) { m.items = clone(S.draft); }
+    const e = await addMealEntry(m, d.meal || S.p.meal || mealNow());
+    S.draft = null; S.mealTime = null;
+    if (S.route !== 'dieta') go('dieta', {}, true);
+    toast(`${m.name} · ${fmtNum(macros(e).kcal)} kcal`, undoFood(e));
+  },
+  saveEntryMeal: async () => {
+    const e = S.food.find(f => f.id === S.p.entryId); const m = mealById(e.mealRef);
+    Object.assign(e, entryFromMeal({ ...(m || {}), name: e.name, id: e.mealRef, items: S.draft }, {}), { auto: false });
+    if (S.mealTime !== null) e.time = S.mealTime || null;
+    await db.put('food', e);
+    if (m?.status === 'ai') { m.items = clone(S.draft); await saveMeal(m); }
+    S.draft = null; S.mealTime = null; history.back();
+  },
+  confirmMeal: async () => {
+    const e = S.p.entryId ? S.food.find(f => f.id === S.p.entryId) : null; const m = mealById(S.p.id || e?.mealRef);
+    m.items = clone(S.draft); m.status = 'ok'; m.margin = .05; m.src = null; await saveMeal(m);
+    if (e) { Object.assign(e, entryFromMeal(m, {}), { auto: false }); if (S.mealTime !== null) e.time = S.mealTime || null; await db.put('food', e); }
+    S.draft = null; S.mealTime = null; history.back();
+    setTimeout(() => toast('Zapisane w Moich posiłkach'), 50);
+  },
+  delMeal: async d => {
+    const m = mealById(d.id); await db.del('meals', d.id); S.meals = S.meals.filter(x => x.id !== d.id); S.draft = null; history.back();
+    setTimeout(() => toast('Usunięte z Moich posiłków', async () => { await saveMeal(m); }), 50);
+  },
+  saveSlotMeal: d => {
+    const list = foodOn(S.dietDate).filter(e => e.meal === d.meal && !e.mealRef);
+    S.sheet = { type: 'saveMeal', meal: d.meal, name: list.map(e => e.name).join(', ').slice(0, 60) }; render();
+  },
+  saveMealGo: async () => {
+    const name = (document.getElementById('smName')?.value || '').trim(); if (!name) { toast('Podaj nazwę'); return; }
+    const slot = S.sheet.meal; const list = foodOn(S.dietDate).filter(e => e.meal === slot && !e.mealRef);
+    const m = { id: 'm-' + uid(), name, status: 'ok', margin: .05, uses: 1, slots: { [slot]: 1 }, lastUsed: Date.now(), createdAt: Date.now(),
+      items: list.map(e => ({ name: e.name, grams: e.grams, per100: e.per100, productId: e.productId })) };
+    await saveMeal(m); S.sheet = null; toast('Zapisane w Moich posiłkach');
+  },
   dietDay: d => { const nd = addDays(parseKey(S.dietDate), Number(d.d)); if (dateKey(nd) > tKey()) return; S.dietDate = dateKey(nd); render(); },
   tab: d => { S.tab = d.t; render(); },
   pickProd: d => { S.g = null; go('ilosc', { id: d.id, meal: S.p.meal }); },
   quickAdd: async d => { const p = productById(d.id); const g = p.lastGrams || p.portions?.[0] || 100; const e = await addEntry(p, g, S.p.meal || mealNow()); toast(`${p.name} · ${fmtNum(g)} g`, undoFood(e)); },
-  editFood: d => { S.g = null; go('ilosc', { entryId: d.id }); },
+  editFood: d => { S.g = null; S.mealTime = null; go('ilosc', { entryId: d.id }); },
   grams: d => { S.g = Number(d.g); render(); },
   gStep: d => { S.g = Math.max(5, (S.g || 0) + Number(d.d)); render(); },
   addEntry: async d => { const p = productById(d.id); const e = await addEntry(p, S.g, S.p.meal || mealNow()); S.g = null; go('dieta', {}, true); toast(`${p.name} · ${fmtNum(e.grams)} g`, undoFood(e)); },
-  saveFood: async d => { const e = S.food.find(f => f.id === d.id); e.grams = S.g; await db.put('food', e); S.g = null; history.back(); },
+  saveFood: async d => { const e = S.food.find(f => f.id === d.id); e.grams = S.g; if (S.mealTime !== null) e.time = S.mealTime || null; e.auto = false; await db.put('food', e); S.g = null; S.mealTime = null; history.back(); },
   delFood: async d => {
-    const e = S.food.find(f => f.id === d.id); await db.del('food', d.id); S.food = S.food.filter(f => f.id !== d.id); S.g = null; history.back();
+    const e = S.food.find(f => f.id === d.id); await db.del('food', d.id); S.food = S.food.filter(f => f.id !== d.id); S.g = null; S.draft = null; S.mealTime = null; history.back();
     setTimeout(() => toast('Usunięte', async () => { await db.put('food', e); S.food.push(e); }), 50);
   },
   scan: () => { S.sheet = { type: 'scan', camera: canScan() }; render(); },
@@ -1015,6 +1152,7 @@ app.addEventListener('click', e => {
 app.addEventListener('input', e => { if (e.target.dataset.in === 'q') onSearch(e.target.value); });
 app.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'ean') A.eanGo(); });
 app.addEventListener('change', async e => {
+  if (e.target.id === 'mealTime') { S.mealTime = e.target.value || ''; return; }
   if (e.target.id === 'importFile' && e.target.files[0]) {
     try { const txt = await e.target.files[0].text(); await importAll(JSON.parse(txt)); await load(); S.sheet = null; toast('Kopia wczytana'); go('dzis', {}, true); }
     catch (err) { toast(err.message || 'Nie udało się wczytać kopii'); }
@@ -1027,9 +1165,12 @@ app.addEventListener('change', async e => {
   history.replaceState({ route: 'dzis', p: {} }, '');
   if (S.active) keepScreen(true);
   render();
-  setSessionHook(markDirty); setDayHook(markDay);
+  setSessionHook(markDirty); setDayHook(markDay); setMealHook(markMeal);
   await initSync(async changed => {
-    if (changed) S.sessions = (await db.all('sessions')).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+    if (changed) {
+      S.sessions = (await db.all('sessions')).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+      S.meals = (await db.all('meals')).filter(m => !m.deleted); S.food = await db.all('food');
+    }
     if (changed || S.sheet?.type === 'settings') render();
   });
   syncNow();
