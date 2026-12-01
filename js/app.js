@@ -1,5 +1,5 @@
 import { db, uid, exportAll, importAll, setSessionHook, setDayHook } from './db.js';
-import { initSync, syncNow, setToken, hasToken, markDirty, markDay, status as syncStatus } from './sync.js';
+import { initSync, syncNow, setToken, hasToken, markDirty, markDay, getRecovery, status as syncStatus } from './sync.js';
 import { EX, dayPlan, baseItems, variantOf, alternatives, phaseFor, DAY_KEYS, DAY_SHORT, COND_VARIANTS, MAIN_LIFTS,
   registerCustom, isBanned, PATTERN_NAMES, DRILLS, rampSets } from './plan.js';
 import { dateKey, parseKey, addDays, mondayOf, weekNumber, fmtShort, fmtNum, fmtKg, fmtClock,
@@ -11,9 +11,9 @@ const DEFAULTS = { kcal: 3050, protein: 155, supps: ['Kreatyna', 'Witamina D', '
 const S = {
   route: 'dzis', p: {}, settings: null, days: {}, sessions: [], food: [], products: [], active: null,
   sheet: null, toast: null, q: '', offResults: [], offState: '', tab: 'ostatnie', g: null, endPain: null,
-  progTab: 'sila', dietDate: dateKey(), open: {}, dt: null, gw: 0,
+  progTab: 'sila', dietDate: dateKey(), open: {}, dt: null, gw: 0, recovery: null,
 };
-const APP_VERSION = '7';
+const APP_VERSION = '8';
 const MEALS = [['sniadanie', 'Śniadanie'], ['obiad', 'Obiad'], ['kolacja', 'Kolacja'], ['przekaski', 'Przekąski']];
 const app = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -31,6 +31,7 @@ async function load() {
   S.food = await db.all('food');
   S.products = await db.all('products');
   S.active = (await db.get('kv', 'active')) || null;
+  S.recovery = (await getRecovery()) || null;
   applyTheme();
 }
 const saveSettings = () => db.put('kv', S.settings, 'settings');
@@ -117,6 +118,35 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const screens = {};
 const pct = (a, b) => Math.min(100, Math.round((a / b) * 100));
 
+// ---------- Regeneracja (Oura, przez Workera i trening-dane) ----------
+const REC_LEVEL = { ok: 'Plan bez zmian', lzej: 'Lżej', odpusc: 'Odpuść' };
+const hmin = sec => `${Math.floor(sec / 3600)}:${String(Math.round((sec % 3600) / 60)).padStart(2, '0')}`;
+const dmy = k => { const d = parseKey(k); return `${d.getDate()}.${String(d.getMonth() + 1).padStart(2, '0')}`; };
+function recoveryTile() {
+  const r = S.recovery; const k = tKey();
+  if (!r?.date || r.date < dateKey(addDays(parseKey(k), -3))) return '';
+  const today = r.date === k && r.fresh;
+  const warn = on => (on ? ' style="color:var(--accent)"' : '');
+  const stat = (label, val, unit, on, sub) => `<div class="rst"><span class="lb">${label}</span><span class="n"${warn(on)}>${val}<small> ${unit}</small></span>${sub ? `<small class="mut">${sub}</small>` : ''}</div>`;
+  const stats = [
+    r.sleep ? stat('Sen', hmin(r.sleep.total), 'h', r.sleep.short, `głęb. ${hmin(r.sleep.deep)} · REM ${hmin(r.sleep.rem)}`) : '',
+    r.hrv ? stat('HRV 7 dni', r.hrv.avg7, 'ms', r.hrv.low, r.hrv.lo != null ? `norma ${r.hrv.lo}–${r.hrv.hi}` : `norma: ${Math.min(r.hrv.nights, 21)}/21 nocy`) : '',
+    r.rhr ? stat('Tętno noc', r.rhr.last, 'bpm', r.rhr.high, r.rhr.norm != null ? `norma ${r.rhr.norm}` : '') : '',
+  ].join('');
+  const extra = [r.readiness != null ? `Gotowość Oury ${r.readiness}` : '', r.temp != null ? `temp. ${r.temp >= 0 ? '+' : '−'}${Math.abs(r.temp).toFixed(1).replace('.', ',')} °C` : ''].filter(Boolean).join(' · ');
+  const head = today
+    ? `<span class="pill"${r.level !== 'ok' ? ' style="background:var(--accent);color:#fff"' : ''}>${REC_LEVEL[r.level] || ''}</span>`
+    : `<span class="mut sm">dane z ${dmy(r.sleep?.day || r.date)}</span>`;
+  const n = r.signals?.length || 0;
+  const note = today
+    ? (r.level !== 'ok' ? `<div class="sm"${warn(true)}>${n} ${n >= 2 && n <= 4 ? 'sygnały' : 'sygnałów'}: ${esc(r.signals.map(x => (x === 'hrv' ? 'HRV' : x)).join(', '))}. ${esc(r.decision.charAt(0).toUpperCase() + r.decision.slice(1))}.</div>` : '')
+    : '<div class="mut sm">Brak danych z tej nocy. Otwórz aplikację Oura, żeby się zsynchronizowała.</div>';
+  return `<section class="sec rec">
+      <div class="row"><span class="lb k">Regeneracja</span>${head}</div>
+      ${stats ? `<div class="rgrid">${stats}</div>` : ''}${extra ? `<div class="mut sm">${extra}</div>` : ''}${note}
+    </section>`;
+}
+
 // ---------- Dziś ----------
 screens.dzis = () => {
   const k = tKey(); const w = curWeek();
@@ -153,6 +183,7 @@ screens.dzis = () => {
         <button class="ib box" data-a="settings" aria-label="Ustawienia">${ic('gear', 20)}</button>
       </div>
     </div>
+    ${recoveryTile()}
     <section class="sec">${card}</section>
     <section class="sec">
       <div class="row"><span class="lb k">Jedzenie</span><button class="sb sm" data-a="addFood" data-meal="${mealNow()}">${ic('plus', 14, 2)}Posiłek</button></div>
@@ -1029,7 +1060,10 @@ app.addEventListener('change', async e => {
   render();
   setSessionHook(markDirty); setDayHook(markDay);
   await initSync(async changed => {
-    if (changed) S.sessions = (await db.all('sessions')).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+    if (changed) {
+      S.sessions = (await db.all('sessions')).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0));
+      S.recovery = (await getRecovery()) || null;
+    }
     if (changed || S.sheet?.type === 'settings') render();
   });
   syncNow();
