@@ -155,3 +155,9 @@ video.scan{width:100%;aspect-ratio:4/3;background:#000;object-fit:cover}
 .tmr.on{background:var(--inv-bg);color:var(--inv-ink);border-color:var(--inv-bg)}
 .ramp{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 12px;margin-top:12px;padding:10px 12px;border:1px solid var(--line)}
 .ramp .n{font-size:15px}
+/* kafelek Regeneracja */
+.rgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.rst{display:flex;flex-direction:column;gap:3px;min-width:0}
+.rst .n{font-size:22px;line-height:1.1}
+.rst .n small{font-size:12px;font-weight:600;color:var(--mut)}
+.rst > small{font-size:11px;line-height:1.3}

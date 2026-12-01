@@ -7,6 +7,8 @@ const API = (() => { try { return localStorage.getItem('syncApi'); } catch (e) {
   || 'https://api.github.com/repos/aisolutionspolska/trening-dane/contents/sesje';
 // Dieta i waga idą do sąsiedniego folderu dni/ (tylko wysyłka: źródłem jest telefon).
 const API_DAYS = API.replace(/\/sesje$/, '/dni');
+// Regeneracja z Oury: Worker „trening-raport” co rano zapisuje regeneracja/<data>.json (tylko odczyt).
+const API_REC = API.replace(/\/sesje$/, '/regeneracja');
 let token = null;
 let running = null;
 let again = false;
@@ -87,6 +89,25 @@ async function pushDays() {
   await raw.put('kv', dd, 'sync.days');
 }
 
+// Pobiera najnowszy plik regeneracji. Zwraca true, gdy jest nowy. Błąd tu nie psuje synchronizacji treningów.
+async function pullRecovery() {
+  try {
+    const r = await fetch(API_REC, { headers: headers(), cache: 'no-store' });
+    if (!r.ok) return false;
+    const list = (await r.json()).filter?.(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f.name)) || [];
+    if (!list.length) return false;
+    const f = list.reduce((a, b) => (a.name > b.name ? a : b));
+    if ((await raw.get('kv', 'recovery.sha')) === f.sha) return false;
+    const fr = await fetch(`${API_REC}/${f.name}`, { headers: headers(), cache: 'no-store' });
+    if (!fr.ok) return false;
+    const rec = JSON.parse(fromB64((await fr.json()).content));
+    await raw.put('kv', rec, 'recovery');
+    await raw.put('kv', f.sha, 'recovery.sha');
+    return true;
+  } catch (e) { return false; }
+}
+export const getRecovery = () => raw.get('kv', 'recovery');
+
 async function run() {
   let changed = false;
   try {
@@ -128,6 +149,7 @@ async function run() {
     await raw.put('kv', dirty, 'sync.dirty');
     await raw.put('kv', shas, 'sync.shas');
     await pushDays();
+    if (await pullRecovery()) changed = true;
     if (!again) retryLeft = 2;
     Object.assign(status, { ok: true, at: Date.now(), err: null });
   } catch (e) {
