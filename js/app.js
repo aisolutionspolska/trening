@@ -14,7 +14,7 @@ const S = {
   progTab: 'sila', dietDate: dateKey(), open: {}, dt: null, gw: 0,
   meals: [], mealTime: null, mealFilter: 'all', draft: null,
 };
-const APP_VERSION = '8';
+const APP_VERSION = '9';
 const MEALS = [['sniadanie', 'Śniadanie'], ['drugie', '2. śniadanie'], ['obiad', 'Obiad'], ['kolacja', 'Kolacja'], ['przekaski', 'Przekąski']];
 const OPTIONAL = new Set(['drugie', 'przekaski']);
 const app = document.getElementById('app');
@@ -404,16 +404,56 @@ screens.koniec = () => {
 };
 
 // ---------- Zapisany trening ----------
+// ---------- tętno w treningu (zegarek: hrSeries + timeline, tętno na serię i przerwę) ----------
+function hrSegs(s) {
+  const tl = s.timeline || []; const end = s.hrSeries?.length ? s.hrSeries[s.hrSeries.length - 1][0] : 0;
+  return tl.map(([t, l], i) => ({ l, a: t, b: i + 1 < tl.length ? tl[i + 1][0] : end }));
+}
+function hrIn(s, a, b) { const v = (s.hrSeries || []).filter(([t]) => t >= a && t <= b).map(x => x[1]); return v.length ? { avg: Math.round(v.reduce((x, y) => x + y, 0) / v.length), max: Math.max(...v) } : null; }
+const avgOf = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+function restDrops(sets) { return (sets || []).map(st => st.rest?.drop60).filter(v => v > 0); }
+function hrChart(s, { w = 350, h = 150 } = {}) {
+  const pts = s.hrSeries || []; if (pts.length < 3) return '';
+  const T = pts[pts.length - 1][0] || 1; const ys = pts.map(p => p[1]); const mn = Math.min(...ys) - 5, mx = Math.max(...ys) + 5;
+  const X = t => (t / T) * (w - 8) + 4; const Y = v => h - 16 - ((v - mn) / (mx - mn)) * (h - 34);
+  const bands = hrSegs(s).filter(g => g.l.startsWith('set:') || g.l === 'cond:work').map(g => `<rect x="${X(g.a).toFixed(1)}" y="8" width="${Math.max(1.5, X(g.b) - X(g.a)).toFixed(1)}" height="${h - 24}" fill="${g.l === 'cond:work' ? 'var(--accent)' : 'currentColor'}" opacity="${g.l === 'cond:work' ? .14 : .08}"/>`).join('');
+  const top = pts.reduce((a, p) => (p[1] > a[1] ? p : a));
+  return `<svg class="chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Tętno w trakcie treningu: od ${Math.min(...ys)} do ${Math.max(...ys)} uderzeń na minutę">
+    ${bands}<line x1="0" y1="${h - 16}" x2="${w}" y2="${h - 16}" stroke="currentColor" stroke-width="1"/>
+    <polyline points="${pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ')}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+    <circle cx="${X(top[0]).toFixed(1)}" cy="${Y(top[1]).toFixed(1)}" r="4" fill="var(--accent)"/>
+    <text x="${Math.min(w - 30, X(top[0]) + 7).toFixed(1)}" y="${(Y(top[1]) + 4).toFixed(1)}" font-size="11" font-weight="650" fill="var(--accent)">${top[1]}</text>
+    <text x="0" y="${h - 3}" font-size="11" fill="var(--mut)">0</text><text x="${w}" y="${h - 3}" font-size="11" fill="var(--mut)" text-anchor="end">${Math.round(T / 60)} min</text></svg>`;
+}
+function hrSection(s) {
+  if (!s.hrSeries?.length && !s.hrAvg) return '';
+  const drops = (s.exercises || []).flatMap(e => restDrops(e.sets));
+  return `<section class="sec" style="gap:10px"><span class="lb k">Tętno</span>
+    <div class="grid3">${[[s.hrAvg, 'średnie'], [s.hrMax, 'maks.'], [avgOf(drops), 'spadek w 1 min przerwy']].map(([v, l]) => `<div><div class="n" style="font-size:22px;line-height:1">${v != null ? fmtNum(v) : '–'}</div><div class="mut sm" style="margin-top:4px">${l}</div></div>`).join('')}</div>
+    ${hrChart(s)}
+    ${s.hrSeries?.length ? `<div class="mut sm">${nb('Szare pasy: serie, czerwone: praca w interwałach. Im większy spadek w przerwie, tym lepsza regeneracja między seriami.')}</div>` : ''}
+  </section>`;
+}
+function hrSetsTable(e) {
+  if (!e.sets.some(st => st.hrAvg || st.rest)) return '';
+  return `<div class="hrt">${e.sets.map((st, j) => `<span class="mut">S${j + 1}</span><span>${st.hrAvg ? `${fmtNum(st.hrAvg)} / ${fmtNum(st.hrMax)}` : '–'}</span><span>${st.rest?.drop60 != null ? `−${fmtNum(st.rest.drop60)} w 1 min` : st.rest?.sec ? `przerwa ${fmtClock(st.rest.sec)}` : ''}</span>`).join('')}</div>`;
+}
+function hrCondRounds(s) {
+  const work = hrSegs(s).filter(g => g.l === 'cond:work'); if (!work.length) return '';
+  return `<div class="hrt">${work.map((g, i) => { const h = hrIn(s, g.a, g.b); const nx = hrIn(s, g.b + 50, g.b + 70); return `<span class="mut">R${i + 1}</span><span>${h ? `${h.avg} / ${h.max}` : '–'}</span><span>${h && nx ? `−${Math.max(0, h.max - nx.avg)} w 1 min` : ''}</span>`; }).join('')}</div>`;
+}
+
 screens.zapis = () => {
   const s = S.sessions.find(x => x.id === S.p.id); if (!s) return screens.tydzien();
   const ex = (s.exercises || []).map((e, i) => `<div class="sec" style="gap:8px;padding-top:10px"><div class="n" style="font-size:16px">${esc(EX[e.ex]?.name || e.ex)}</div>
-    <div class="chips">${e.sets.map((st, j) => `<button class="chip" data-a="editSetSaved" data-i="${i}" data-j="${j}">${setTxt(EX[e.ex] || { unit: 'kg' }, st)} · ${FEEL[st.feel]?.label || ''}</button>`).join('')}</div></div>`).join('');
+    <div class="chips">${e.sets.map((st, j) => `<button class="chip" data-a="editSetSaved" data-i="${i}" data-j="${j}">${setTxt(EX[e.ex] || { unit: 'kg' }, st)} · ${FEEL[st.feel]?.label || ''}</button>`).join('')}</div>${hrSetsTable(e)}</div>`).join('');
   const chk = s.checklist ? Object.entries(s.checklist).filter(([, v]) => v).length : 0;
   return `<main class="scr">
     <div class="top"><button class="ib" data-a="back" aria-label="Wróć">${ic('back')}</button></div>
     <div><h1 style="font-size:30px">${esc(s.title)}</h1><div class="mut sm" style="margin-top:6px">${fmtShort(parseKey(s.date))} · ${Math.max(1, Math.round(((s.endedAt || 0) - (s.startedAt || 0)) / 60000))} min${s.painAfter != null ? ` · lędźwia ${s.painAfter}` : ''}</div></div>
+    ${hrSection(s)}
     ${ex}
-    ${s.cond ? `<div class="sec" style="gap:4px"><div class="n" style="font-size:16px">${COND_VARIANTS[s.cond.variant]?.name || ''}</div><div class="mut sm">${s.cond.rounds} rund${s.cond.rpe ? ` · RPE ${s.cond.rpe}` : ''}</div></div>` : ''}
+    ${s.cond ? `<div class="sec" style="gap:4px"><div class="n" style="font-size:16px">${COND_VARIANTS[s.cond.variant]?.name || ''}</div><div class="mut sm">${s.cond.rounds} rund${s.cond.rpe ? ` · RPE ${s.cond.rpe}` : ''}</div>${hrCondRounds(s)}</div>` : ''}
     ${chk ? `<div class="sec"><div class="mut sm">Odhaczone: ${chk}</div></div>` : ''}
     ${s.warmN || s.coolN ? `<div class="sec" style="gap:4px"><div class="sm">${s.warmN ? `Rozgrzewka ${drillsDone(Object.keys(s.warm || {}), s.warm)}/${s.warmN}` : ''}${s.warmN && s.coolN ? ' · ' : ''}${s.coolN ? `Rozciąganie ${drillsDone(Object.keys(s.cool || {}), s.cool)}/${s.coolN}` : ''}</div></div>` : ''}
     <div class="spacer"></div>
@@ -636,7 +676,7 @@ screens.historia = () => {
     ${b ? `<div class="grid2 sec" style="display:grid;gap:0"><div><div class="n" style="font-size:24px;font-stretch:125%;line-height:1">${setTxt(ex, b.set)}</div><div class="mut sm" style="margin-top:4px">najlepsza</div></div>
       ${ex.unit === 'kg' && b.set.kg > 0 ? `<div><div class="n" style="font-size:24px;font-stretch:125%;line-height:1">${fmtNum(b.v)} kg</div><div class="mut sm" style="margin-top:4px">szac. max</div></div>` : ''}</div>` : ''}
     ${chart(pts)}
-    <div>${rows.slice().reverse().map(({ s, e }) => { const top = e.sets.reduce((a, st) => (e1rm(st, ex.unit) > e1rm(a, ex.unit) ? st : a)); return `<button class="li" data-a="viewSes" data-id="${s.id}" style="grid-template-columns:72px 1fr auto;min-height:52px"><span class="mut sm">${fmtShort(parseKey(s.date))}</span><span class="sm">${e.sets.length} serie</span><strong class="n" style="font-size:14px">${setTxt(ex, top)}</strong></button>`; }).join('')}</div>
+    <div>${rows.slice().reverse().map(({ s, e }) => { const top = e.sets.reduce((a, st) => (e1rm(st, ex.unit) > e1rm(a, ex.unit) ? st : a)); return `<button class="li" data-a="viewSes" data-id="${s.id}" style="grid-template-columns:72px 1fr auto;min-height:52px"><span class="mut sm">${fmtShort(parseKey(s.date))}</span><span class="sm">${e.sets.length} serie${avgOf(restDrops(e.sets)) != null ? ` <span class="mut">· tętno −${avgOf(restDrops(e.sets))} w przerwie</span>` : ''}</span><strong class="n" style="font-size:14px">${setTxt(ex, top)}</strong></button>`; }).join('')}</div>
   </main>`;
 };
 

@@ -162,3 +162,5 @@ video.scan{width:100%;aspect-ratio:4/3;background:#000;object-fit:cover}
 .pill.ok{background:none;color:var(--ink);border:1px solid var(--ink);padding:2px 5px}
 .tm{font-variant-numeric:tabular-nums;font-weight:650}
 .input input[type="time"]{border:0;outline:0;background:transparent;color:inherit;font-family:inherit}
+/* tętno na serię */
+.hrt{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:2px 10px;font-size:13px;font-variant-numeric:tabular-nums;margin-top:4px}
