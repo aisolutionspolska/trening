@@ -14,7 +14,7 @@ const S = {
   progTab: 'sila', dietDate: dateKey(), open: {}, dt: null, gw: 0,
   meals: [], mealTime: null, mealFilter: 'all', draft: null,
 };
-const APP_VERSION = '9';
+const APP_VERSION = '10';
 const MEALS = [['sniadanie', 'Śniadanie'], ['drugie', '2. śniadanie'], ['obiad', 'Obiad'], ['kolacja', 'Kolacja'], ['przekaski', 'Przekąski']];
 const OPTIONAL = new Set(['drugie', 'przekaski']);
 const app = document.getElementById('app');

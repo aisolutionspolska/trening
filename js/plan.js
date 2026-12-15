@@ -1,68 +1,81 @@
-// Plan z mikrocyklu (mikrocykl.md). Zero przysiadów i martwych ciągów – nigdzie.
+// Plan: tygodnie 1–3 mikrocykl (mikrocykl.md), od tygodnia 4 plan v3.1 (plan_v3.md). Zero przysiadów i martwych ciągów – nigdzie.
 // unit: 'kg' = ciężar × powtórzenia, 'bw' = masa ciała × powtórzenia, 's' = sekundy (na stronę)
 // repsLabel nadpisuje podpis powtórzeń (np. metry przy carry).
 
 export const EX = {
   // moc
-  skok_dal:      { name: 'Skok w dal z miejsca', p: 'moc', unit: 'bw', cue: 'Miękkie lądowanie, pełny reset między skokami.' },
+  skok_dal:      { name: 'Skok w dal z miejsca', p: 'moc', unit: 'bw', cue: 'Lądowanie z zatrzymaniem 2 s. Od 2. tygodnia z gumą na biodrach.' },
   skoki_boczne:  { name: 'Skoki boczne jednonóż', p: 'moc', unit: 'bw', cue: 'Nisko, płasko, stabilne lądowanie. Powtórzenia na stronę.' },
-  lyzwiarz:      { name: 'Skoki łyżwiarza', p: 'moc', unit: 'bw', cue: 'W bok, zatrzymaj lądowanie na 1 s.' },
+  lyzwiarz:      { name: 'Skoki łyżwiarza', p: 'moc', unit: 'bw', cue: 'W bok, lądowanie z zatrzymaniem · na stronę.' },
+  pompki_eksp:   { name: 'Pompki eksplozywne', p: 'moc', unit: 'bw', cue: 'Dłonie na poręczach do pompek, odpychasz się tak, żeby dłonie oderwały się od poręczy.' },
+  pogo:          { name: 'Pogo', p: 'moc', unit: 'bw', cue: 'Niskie, szybkie odbicia ze sztywnych kostek. Pięty nie dotykają podłogi.' },
+  sprint_guma:   { name: 'Sprint z gumą w przód', p: 'moc', unit: 'bw', cue: 'Guma na biodrach. 3–4 mocne kroki pod kątem 45°, powrót tyłem pod kontrolą. Powtórzenie = 1 wyjście.' },
+  marsz_bok:     { name: 'Marsz z gumą bokiem i po skosie', p: 'moc', unit: 'bw', cue: 'Kroki dostawne przeciw gumie, nisko. Powtórzenie = 1 przejście na stronę.' },
+  skok_jn:       { name: 'Skoki jednonóż w przód', p: 'moc', unit: 'bw', cue: 'Lądowanie z zatrzymaniem 2 s · na nogę.' },
   rzut_pilka:    { name: 'Rzuty piłką lekarską z rotacją', p: 'moc', unit: 'bw', cue: 'Biodra prowadzą ruch. Na stronę.' },
   // kolano
   wykrok_prz:    { name: 'Wykrok w przód z hantlami', p: 'kolano', unit: 'kg', inc: 2, start: 12, cue: 'Krok w przód, tylne kolano prawie do podłogi, wracasz odepchnięciem z pięty · kg na hantel.' },
   wykrok_miejsce:{ name: 'Wykrok w miejscu z hantlami', p: 'kolano', unit: 'kg', inc: 2, start: 12, cue: 'Stopy stoją w miejscu, opuszczasz tylne kolano · na nogę · kg na hantel.' },
-  wykrok_wst:    { name: 'Wykrok wsteczny z hantlami', p: 'kolano', unit: 'kg', inc: 2, start: 16, cue: 'Hantle w dłoniach · kg na hantel · 2 s w dół.' },
-  wykroki_chodz: { name: 'Wykroki chodzone z hantlami', p: 'kolano', unit: 'kg', inc: 2, start: 14, cue: 'Kg na hantel · powtórzenia na nogę.' },
+  wykrok_wst:    { name: 'Wykrok wsteczny z hantlami', p: 'kolano', unit: 'kg', inc: 2, start: 22, cue: 'Seria 1 szczytowa: 5 powt. na RPE 8–9. Reszta po 6 · kg na hantel · na nogę.' },
+  wykroki_chodz: { name: 'Wykroki chodzone z hantlami', p: 'kolano', unit: 'kg', inc: 2, start: 20, cue: 'Kg na hantel · powtórzenia na nogę · RPE 8.' },
   wykrok_def:    { name: 'Wykrok wsteczny z deficytem', p: 'kolano', unit: 'kg', inc: 2, start: 12, cue: 'Przednia stopa na talerzu · więcej czwórek.' },
-  wykrok_bok:    { name: 'Wykrok boczny', p: 'kolano', unit: 'kg', inc: 2, start: 10, cue: 'Hantel przy klatce · na stronę.' },
-  stepup:        { name: 'Step-up na ławkę z hantlami', p: 'kolano', unit: 'kg', inc: 2, start: 12, cue: 'Bez odbijania się dolną nogą · na nogę.' },
+  wykrok_bok:    { name: 'Wykrok boczny z hantlem', p: 'kolano', unit: 'kg', inc: 2, start: 16, cue: 'Hantel przy klatce · na stronę.' },
+  stepup:        { name: 'Step-up na wysoką ławkę', p: 'kolano', unit: 'kg', inc: 2, start: 16, cue: 'Kolano powyżej biodra, bez odbijania się dolną nogą · na nogę · kg na hantel.' },
   reverse_nordic:{ name: 'Reverse Nordic', p: 'kolano', unit: 'bw', cue: 'Biodra wyprostowane, odchylasz się z kolan.' },
   // biodro
-  mostek_hantel: { name: 'Mostek biodrowy z hantlem', p: 'biodro', unit: 'kg', inc: 2, start: 24, cue: 'Na podłodze, hantel na biodrach (podłóż ręcznik) · 2 s ściskania na górze.' },
-  mostek_jn:     { name: 'Mostek biodrowy jednonóż', p: 'biodro', unit: 'kg', inc: 2, start: 0, cue: 'Na podłodze, hantel na biodrze · na nogę.' },
+  mostek_hantel: { name: 'Mostek biodrowy obunóż z hantlem', p: 'biodro', unit: 'kg', inc: 2, start: 24, cue: 'Plecy na podłodze, hantel na biodrach (podłóż ręcznik), 1 s spięcia u góry. Seria 1 szczytowa: 8 powt. na RPE 8–9, reszta po 10.' },
+  mostek_jn:     { name: 'Mostek biodrowy jednonóż z hantlem', p: 'biodro', unit: 'kg', inc: 2, start: 16, cue: 'Plecy na podłodze, hantel na biodrze nogi pracującej · na nogę · RPE 8.' },
   hip_thrust:    { name: 'Hip thrust ze sztangą', p: 'biodro', unit: 'kg', inc: 5, start: 60, cue: 'Żebra w dół, bez przeprostu na górze.' },
   hip_thrust_jn: { name: 'Hip thrust jednonóż', p: 'biodro', unit: 'kg', inc: 2, start: 0, cue: 'Hantel na biodrze · na nogę.' },
   mostek_pieta:  { name: 'Mostek z piętą na ławce', p: 'biodro', unit: 'bw', cue: 'Jednonóż · na nogę.' },
   nordic:        { name: 'Nordic hamstring curl', p: 'biodro', unit: 'bw', cue: 'Pięty pod obciążoną sztangą · 3–5 s w dół.' },
   slizgi:        { name: 'Uginanie nóg na ślizgach', p: 'biodro', unit: 'bw', cue: 'Biodra w górze przez całą serię.' },
   copenhagen:    { name: 'Copenhagen na ławce', p: 'biodro', unit: 's', cue: 'Sekundy na stronę · poziom 1 → 2 → 3.' },
+  copenhagen_dyn:{ name: 'Copenhagen dynamiczny', p: 'biodro', unit: 'bw', cue: 'Leżysz bokiem, górna noga na ławce. Unosisz biodra i dolną nogę do ławki. Najpierw kolano na ławce, potem stopa · na stronę.' },
   zgiecie_biodra:{ name: 'Zgięcie biodra z gumą', p: 'biodro', unit: 'bw', cue: 'Zamach jak do strzału · na nogę.' },
   // pchanie
-  bench:         { name: 'Wyciskanie leżąc', p: 'pchanie_poz', unit: 'kg', inc: 2.5, start: 80, main: true, cue: 'Zabezpieczenia w stojakach ustawione.' },
+  bench:         { name: 'Wyciskanie leżąc', p: 'pchanie_poz', unit: 'kg', inc: 2.5, start: 80, main: true, cue: 'Seria 1 szczytowa: 3–5 powt. na RPE 8–9 (ok. 90–95 kg). Reszta po 5 na ok. 90% tego ciężaru. Zabezpieczenia ustawione.' },
+  bench_waski:   { name: 'Wyciskanie leżąc wąsko z pauzą', p: 'pchanie_poz', unit: 'kg', inc: 2.5, start: 72.5, cue: 'Chwyt na szerokość barków, 1 s pauzy na klatce · RPE 8.' },
   incline_db:    { name: 'Wyciskanie hantli na skosie', p: 'pchanie_poz', unit: 'kg', inc: 2, start: 28, cue: 'Skos 15–30° · kg na hantel.' },
   dips:          { name: 'Dipy', p: 'pchanie_poz', unit: 'bw', cue: 'Kontrola w dole, bez bólu barku.' },
+  dips_w:        { name: 'Dipy z obciążeniem', p: 'pchanie_poz', unit: 'kg', inc: 2.5, start: 5, cue: 'Kg = obciążenie dodatkowe · RPE 8.' },
   pompki_plus:   { name: 'Pompki z „plus” na poręczach', p: 'pchanie_poz', unit: 'bw', cue: 'Na górze dopchnij łopatki.' },
   ohp_seated:    { name: 'Wyciskanie hantli siedząc', p: 'pchanie_pion', unit: 'kg', inc: 2, start: 20, cue: 'Sprawdź prześwit pod sufitem · kg na hantel.' },
   zpress:        { name: 'Z-press na podłodze', p: 'pchanie_pion', unit: 'kg', inc: 2, start: 16, cue: 'Siad prosty, tułów sztywny.' },
   db_press_1:    { name: 'Wyciskanie hantla jednorącz siedząc', p: 'pchanie_pion', unit: 'kg', inc: 2, start: 20, cue: 'Na rękę.' },
-  lateral:       { name: 'Wznosy bokiem', p: 'barki', unit: 'kg', inc: 1, start: 8, cue: 'Bez bujania.' },
+  lateral:       { name: 'Wznosy bokiem', p: 'barki', unit: 'kg', inc: 1, start: 10, cue: 'Bez bujania. Ostatnia seria do upadku.' },
   face_pull:     { name: 'Face pull z gumą', p: 'barki', unit: 'bw', cue: 'Łokcie wysoko, ściągnij łopatki.' },
   band_apart:    { name: 'Band pull-apart', p: 'barki', unit: 'bw', cue: 'Proste ręce, łopatki razem.' },
-  iso_bark:      { name: 'Izometria barkiem w ramę stojaka', p: 'kontakt', unit: 's', cue: 'Pozycja boiskowa, 5–8 s na maksa · na stronę.' },
+  iso_bark:      { name: 'Izometria barkiem w ramę stojaka', p: 'kontakt', unit: 's', cue: 'Pozycja zastawiania, 6 s na maksa, wybuchowo · na stronę.' },
   // ciągnięcie
-  pullup_w:      { name: 'Podciąganie z obciążeniem', p: 'ciag_pion', unit: 'kg', inc: 2.5, start: 0, main: true, cue: 'Kg = obciążenie dodatkowe.' },
+  pullup_w:      { name: 'Podciąganie z obciążeniem', p: 'ciag_pion', unit: 'kg', inc: 2.5, start: 5, main: true, cue: 'Kg = obciążenie dodatkowe. Seria 1 szczytowa: 3–5 powt. na RPE 8–9, reszta po 5.' },
+  pullup_chin:   { name: 'Podciąganie podchwytem', p: 'ciag_pion', unit: 'bw', cue: 'Pełny zwis na dole. Gdy 3 × 10, dokładasz obciążenie.' },
   pullup:        { name: 'Podciąganie', p: 'ciag_pion', unit: 'bw', cue: 'Pełny zwis na dole.' },
-  row_incl:      { name: 'Wiosłowanie hantlem o ławkę', p: 'ciag_poz', unit: 'kg', inc: 2, start: 14, cue: 'Kolano i dłoń na ławce, plecy płasko · na rękę.' },
+  row_incl:      { name: 'Wiosłowanie hantlem o ławkę', p: 'ciag_poz', unit: 'kg', inc: 2, start: 22, cue: 'Kolano i dłoń na ławce, plecy płasko · na rękę · RPE 8.' },
+  row_poziom:    { name: 'Wiosłowanie w poziomie', p: 'ciag_poz', unit: 'kg', inc: 2.5, start: null, cue: 'Ciężar dobierz na rozgrzewce na RPE 8.' },
   aus_row:       { name: 'Wiosłowanie australijskie', p: 'ciag_poz', unit: 'bw', cue: 'Sztanga w stojakach, ciało w linii.' },
   cable_row:     { name: 'Wyciąg jednorącz poziomo', p: 'ciag_poz', unit: 'kg', inc: 1, start: 15, cue: 'Lekko, z zatrzymaniem · na rękę.' },
   renegade:      { name: 'Wiosłowanie w podporze (renegade)', p: 'ciag_poz', unit: 'kg', inc: 2, start: 12, cue: 'Biodra nie rotują · na rękę.' },
   // ramiona
-  curl_ez:       { name: 'Uginanie sztangą łamaną', p: 'ramiona', unit: 'kg', inc: 2.5, start: 25, cue: '' },
-  curl_hammer:   { name: 'Uginanie młotkowe', p: 'ramiona', unit: 'kg', inc: 1, start: 12, cue: 'Kg na hantel.' },
-  skull_ez:      { name: 'Francuskie wyciskanie sztangą łamaną', p: 'ramiona', unit: 'kg', inc: 2.5, start: 25, cue: '' },
+  curl_ez:       { name: 'Uginanie sztangą łamaną', p: 'ramiona', unit: 'kg', inc: 2.5, start: 30, cue: 'Superseria z francuskim. Ostatnia seria do upadku.' },
+  curl_hammer:   { name: 'Uginanie młotkowe', p: 'ramiona', unit: 'kg', inc: 1, start: 14, cue: 'Superseria z liną · kg na hantel.' },
+  skull_ez:      { name: 'Francuskie wyciskanie sztangą łamaną', p: 'ramiona', unit: 'kg', inc: 2.5, start: 27.5, cue: 'Superseria z uginaniem.' },
   lina_tri:      { name: 'Lina na wyciągu', p: 'ramiona', unit: 'kg', inc: 1, start: 15, cue: 'Lekko, pełny wyprost.' },
   // carry / core
-  suitcase:      { name: 'Suitcase carry', p: 'carry', unit: 'kg', inc: 2, start: 24, repsLabel: 'm', cue: 'Hantel w jednej ręce · metry na stronę.' },
-  farmer:        { name: 'Farmer carry', p: 'carry', unit: 'kg', inc: 2, start: 28, repsLabel: 'm', cue: 'Kg na hantel · metry.' },
-  carry_klatka:  { name: 'Carry z hantlem przy klatce', p: 'carry', unit: 'kg', inc: 2, start: 20, repsLabel: 'm', cue: 'Metry.' },
+  suitcase:      { name: 'Suitcase carry', p: 'carry', unit: 'kg', inc: 2, start: 28, repsLabel: 'm', cue: 'Hantel w jednej ręce · metry na stronę.' },
+  farmer:        { name: 'Farmer carry', p: 'carry', unit: 'kg', inc: 2, start: 32, repsLabel: 'm', cue: 'Kg na hantel · metry.' },
+  carry_klatka:  { name: 'Carry z hantlem przy klatce', p: 'carry', unit: 'kg', inc: 2, start: 26, repsLabel: 'm', cue: 'Metry.' },
   unoszenie_kolan:{ name: 'Unoszenie kolan na poręczach', p: 'core', unit: 'bw', cue: 'Kolana zgięte, miednica podwinięta na górze.' },
   deadbug:       { name: 'Dead bug z gumą', p: 'core', unit: 'bw', cue: 'Lędźwia przyklejone do podłogi · na stronę.' },
   pallof:        { name: 'Pallof press z gumą', p: 'core', unit: 'bw', cue: 'Na stronę, 2 s wytrzymania.' },
   chop:          { name: 'Chop i lift gumą w wykroku', p: 'core', unit: 'bw', cue: 'Miednica nieruchoma · na stronę.' },
+  pallof_ciezki: { name: 'Pallof ciężki w szerokim wykroku', p: 'core', unit: 's', cue: 'Najgrubsza guma, wytrzymanie · sekundy na stronę.' },
+  pallof_punch:  { name: 'Eksplozywny Pallof w wykroku', p: 'core', unit: 'bw', cue: 'Wybicie rąk na maksa, 1 s zatrzymania · na stronę.' },
+  pivot_rip:     { name: 'Obrót z szarpnięciem gumy', p: 'core', unit: 'bw', cue: 'Obrót na nodze, wybuchowe przełożenie, zatrzymanie nisko jak do strzału, powrót wolno · na stronę.' },
   side_plank:    { name: 'Deska boczna', p: 'core', unit: 's', cue: 'Sekundy na stronę.' },
   // łydki
-  wspiecia_jn:   { name: 'Wspięcia jednonóż z hantlem', p: 'lydki', unit: 'kg', inc: 2, start: 10, cue: 'Na nogę, pauza na górze.' },
-  wspiecia_siedz:{ name: 'Wspięcia siedząc', p: 'lydki', unit: 'kg', inc: 2, start: 20, cue: 'Hantel na kolanach.' },
+  wspiecia_jn:   { name: 'Wspięcia jednonóż z hantlem', p: 'lydki', unit: 'kg', inc: 2, start: 16, cue: 'Na nogę, pauza na górze.' },
+  wspiecia_siedz:{ name: 'Wspięcia siedząc', p: 'lydki', unit: 'kg', inc: 2, start: 24, cue: 'Hantel na kolanach.' },
 };
 
 const I = (ex, sets, reps, rest, extra = {}) => ({ ex, sets, reps, rest, ...extra });
@@ -159,16 +172,17 @@ const CHK_SOB = [
 ];
 
 export const COND_VARIANTS = {
-  '4x4':  { name: 'Rower 4×4 min', rounds: 4, work: 240, rest: 180, goal: 'Mocno, ale równo. Mówisz pojedyncze słowa.', restGoal: 'Lekko kręcisz.' },
+  '4x4':  { name: 'Rower 4×4 min', rounds: 4, work: 240, rest: 180, goal: 'Mocno, ale równo. Ok. 90–95% tętna maks.', restGoal: 'Lekko kręcisz.' },
   '3x3':  { name: 'Rower 3×3 min', rounds: 3, work: 180, rest: 180, goal: 'Mocno, ale równo.', restGoal: 'Lekko kręcisz.' },
   '30/30':{ name: '30/30', rounds: 10, work: 30, rest: 30, goal: 'Szybko, na ok. 8/10.', restGoal: 'Luźno.' },
   '15/15':{ name: '15/15', rounds: 16, work: 15, rest: 15, goal: 'Szybko, na ok. 8/10.', restGoal: 'Luźno.' },
   'SIT':  { name: 'SIT · sprinty', rounds: 5, work: 20, rest: 180, goal: 'Na maksa, 100%.', restGoal: 'Bardzo lekko, odpocznij.' },
+  '3x4':  { name: 'Rower 3×4 min', rounds: 3, work: 240, rest: 180, goal: 'Mocno, ale równo. Ok. 90–95% tętna maks.', restGoal: 'Lekko kręcisz.' },
   'zrywy':{ name: 'Zrywy 6 s', rounds: 12, work: 6, rest: 24, goal: 'Maksymalny zryw.', restGoal: 'Luźno.' },
 };
 
 // Tydzień docelowy (od tygodnia 3).
-const WEEK = {
+export const WEEK = {
   pon: { title: 'Dół · siła', type: 'strength', intensity: 3, minutes: 70, legs: true, warm: 'dol', cool: 'dol', items: [
     I('skok_dal', 3, 4, 90), I('wykrok_prz', 4, 6, 150, { main: true }), I('mostek_hantel', 4, 8, 150, { main: true }),
     I('stepup', 3, 10, 90), I('nordic', 2, 5, 120), I('wspiecia_jn', 3, 12, 60), I('unoszenie_kolan', 3, 12, 60), I('deadbug', 3, 10, 45) ] },
@@ -189,7 +203,7 @@ const WEEK = {
 };
 
 // Tygodnie 1–2: powrót, 3× całe ciało, mniej serii.
-const RETURN = {
+export const RETURN = {
   pon: { title: 'Całe ciało A', type: 'strength', intensity: 2, minutes: 60, warm: 'cale', cool: 'cale', items: [
     I('bench', 3, 6, 150, { main: true }), I('wykrok_prz', 3, 8, 120, { main: true }), I('pullup', 3, 6, 120), I('mostek_hantel', 3, 10, 120),
     I('row_incl', 2, 10, 90), I('deadbug', 2, 10, 45) ] },
@@ -205,11 +219,58 @@ const RETURN = {
   ndz: WEEK.ndz,
 };
 
+
+// Plan v3.1 „Czołg” (plan_v3.md), od tygodnia V3_FROM (14.12.2026 przy starcie 23.11).
+// Blok 4 tygodnie: 1 wejście (s1 = mniej serii, r1 = mniej powt.), 2–3 pełne serie, 4 deload.
+// Powtórzenia = górna granica zakresu: gdy wszystkie serie ją robią, ciężar rośnie.
+export const V3_FROM = 4;
+const CHK_SR_V3 = [
+  { id: 'ytw', label: 'Y-T-W na skosie', dose: '2 × 8', how: 'Leżysz brzuchem na ławce skośnej, lekkie hantle albo bez. Ręce w kształt Y, potem T, potem W. Łopatki w dół i do siebie.' },
+  { id: 'facepull', label: 'Face pull z gumą', dose: '3 × 15', how: 'Guma zaczepiona na wysokości twarzy. Ciągniesz do czoła, łokcie wysoko, na końcu obracasz dłonie do tyłu.' },
+  { id: 'wis', label: 'Wis na drążku', dose: '3 × 30 s', t: 30, how: 'Luźny zwis. Rozciąga najszersze i odciąża kręgosłup.' },
+  { id: 'jezyk', label: 'Jeżyk', dose: '5 min', t: 300, how: HOW_JEZYK },
+  CZWORKI,
+];
+const CHK_ORLIK = [
+  { id: 'orlik', label: 'Gierka na orliku', dose: '60–90 min', minutes: [60, 75, 90], how: 'Liczy się jako kondycja. Przed grą 10 min rozgrzewki: trucht, wymachy, kilka przyspieszeń.' },
+  CZWORKI,
+  { id: 'sauna', label: 'Sauna' },
+];
+export const V3 = {
+  pon: { title: 'Góra A · siła', type: 'strength', intensity: 3, minutes: 65, warm: 'gora', cool: 'gora', items: [
+    I('pompki_eksp', 3, 3, 90), I('bench', 4, 5, 180, { main: true, s1: 3 }), I('pullup_w', 4, 5, 180, { main: true, s1: 3 }),
+    I('dips_w', 2, 8, 120), I('row_incl', 3, 8, 120), I('iso_bark', 4, 6, 60),
+    I('pallof_ciezki', 3, 25, 45), I('suitcase', 3, 30, 45) ] },
+  wt: { title: 'Dół A · moc i siła', type: 'strength', intensity: 3, minutes: 65, legs: true, warm: 'dol', cool: 'dol', items: [
+    I('pogo', 2, 10, 60), I('sprint_guma', 6, 1, 90, { s1: 5 }), I('skok_dal', 3, 3, 90), I('lyzwiarz', 3, 3, 60),
+    I('wykrok_wst', 4, 6, 180, { main: true, s1: 3 }), I('mostek_hantel', 4, 10, 120, { main: true, s1: 3 }),
+    I('nordic', 3, 5, 120), I('wspiecia_jn', 3, 10, 45), I('copenhagen_dyn', 2, 12, 60, { r1: 5 }), I('wykrok_bok', 2, 6, 60), I('deadbug', 2, 8, 45) ] },
+  sr: { title: 'Kondycja 4×4 i postawa', type: 'cond', intensity: 2, minutes: 45, warm: 'kond', cool: 'kond', checklist: CHK_SR_V3, condChoice: ['4x4'] },
+  czw: { title: 'Góra B · objętość', type: 'strength', intensity: 3, minutes: 75, warm: 'gora', cool: 'gora', items: [
+    I('pallof_punch', 3, 4, 60), I('pivot_rip', 3, 4, 60), I('bench_waski', 3, 8, 150, { main: true }),
+    I('incline_db', 3, 10, 90, { s1: 2 }), I('pullup_chin', 3, 10, 90), I('row_poziom', 3, 12, 90), I('lateral', 4, 15, 60, { s1: 3 }),
+    I('curl_ez', 3, 10, 60), I('skull_ez', 3, 10, 60), I('curl_hammer', 2, 12, 45), I('lina_tri', 2, 15, 45), I('carry_klatka', 2, 30, 60) ] },
+  pt: { title: 'Dół B · moc w bok', type: 'strength', intensity: 3, minutes: 60, legs: true, warm: 'dol', cool: 'dol', items: [
+    I('marsz_bok', 3, 1, 60), I('skok_jn', 2, 4, 60), I('pogo', 1, 10, 60), I('wykroki_chodz', 3, 10, 120, { main: true }),
+    I('stepup', 2, 8, 90), I('mostek_jn', 3, 10, 90, { s1: 2 }), I('slizgi', 3, 12, 90), I('reverse_nordic', 2, 8, 60),
+    I('wspiecia_siedz', 3, 15, 45), I('farmer', 3, 30, 60) ] },
+  sob: { title: 'Orlik', type: 'light', intensity: 3, minutes: 90, checklist: CHK_ORLIK },
+  ndz: WEEK.ndz,
+};
+
 export const DAY_KEYS = ['pon', 'wt', 'sr', 'czw', 'pt', 'sob', 'ndz'];
 export const DAY_SHORT = { pon: 'PON', wt: 'WT', sr: 'ŚR', czw: 'CZW', pt: 'PT', sob: 'SOB', ndz: 'NDZ' };
 export const DAY_LONG = { pon: 'Poniedziałek', wt: 'Wtorek', sr: 'Środa', czw: 'Czwartek', pt: 'Piątek', sob: 'Sobota', ndz: 'Niedziela' };
 
+export const blockWeek = week => ((week - V3_FROM) % 4 + 4) % 4 + 1;
+const V3_PH = {
+  1: { id: 'wejscie', name: 'Wejście', note: 'Mniej serii. Seria szczytowa na RPE 8.' },
+  2: { id: 'narastanie', name: 'Narastanie', note: 'Pełne serie. Seria szczytowa RPE 8–9.' },
+  3: { id: 'szczyt', name: 'Szczyt', note: 'Najcięższy tydzień. Seria szczytowa RPE 9.' },
+  4: { id: 'deload', name: 'Deload', note: 'Ok. 40% mniej serii, seria szczytowa RPE 7.' },
+};
 export function phaseFor(week) {
+  if (week >= V3_FROM) return V3_PH[blockWeek(week)];
   if (week <= 2) return { id: 'powrot', name: 'Powrót', note: 'Lekko: 3–4 powt. w zapasie, ciężar nie rośnie.' };
   if (week <= 5) return { id: 'fundament', name: 'Fundament', note: '' };
   if (week === 6 || week === 11) return { id: 'deload', name: 'Deload', note: 'Mniej serii, spokojna kondycja.' };
@@ -217,12 +278,13 @@ export function phaseFor(week) {
   return { id: 'przedsezon', name: 'Przedsezon', note: '' };
 }
 
-export const variantOf = week => (week <= 2 ? 'r' : 'w');
+export const variantOf = week => (week >= V3_FROM ? 'v3' : week <= 2 ? 'r' : 'w');
+const baseDay = (week, dayKey) => ({ r: RETURN, w: WEEK, v3: V3 })[variantOf(week)][dayKey];
 
 // Plan bazowy dnia (bez korekt fazy) – z edycjami użytkownika, jeśli są.
 export function baseItems(week, dayKey, cfg = {}) {
   const v = variantOf(week);
-  const base = v === 'r' ? RETURN[dayKey] : WEEK[dayKey];
+  const base = baseDay(week, dayKey);
   if (!base.items) return null;
   const ed = cfg.edits?.[`${v}:${dayKey}`];
   if (ed) return JSON.parse(JSON.stringify(ed)).filter(it => EX[it.ex]);
@@ -231,19 +293,22 @@ export function baseItems(week, dayKey, cfg = {}) {
     return { ...it, ex: sw && EX[sw] ? sw : it.ex };
   });
 }
-export const defaultItems = (week, dayKey) => JSON.parse(JSON.stringify((variantOf(week) === 'r' ? RETURN : WEEK)[dayKey].items || []));
+export const defaultItems = (week, dayKey) => JSON.parse(JSON.stringify(baseDay(week, dayKey).items || []));
 
 // Zwraca plan dnia dla danego tygodnia, z edycjami i korektą fazy.
 export function dayPlan(week, dayKey, cfg = {}) {
   const ph = phaseFor(week);
   const v = variantOf(week);
-  const base = v === 'r' ? RETURN[dayKey] : WEEK[dayKey];
+  const base = baseDay(week, dayKey);
+  const bw = v === 'v3' ? blockWeek(week) : 0;
   const d = JSON.parse(JSON.stringify({ ...base, items: undefined }));
   d.key = dayKey; d.phase = ph; d.variant = v; d.edited = !!cfg.edits?.[`${v}:${dayKey}`];
   d.warm = d.warm ? WARM[d.warm] : null; d.cool = d.cool ? COOL[d.cool] : null;
   const items = baseItems(week, dayKey, cfg);
   if (items) {
     d.items = items.map((it, idx) => {
+      if (bw === 1 && it.s1) it.sets = it.s1;
+      if (bw === 1 && it.r1) it.reps = it.r1;
       if (ph.id === 'deload') it.sets = Math.max(1, Math.round(it.sets * 0.6));
       if (ph.id === 'sila' && it.main) it.reps = Math.max(3, it.reps - 2);
       if (ph.id === 'przedsezon' && !it.main) it.sets = Math.max(2, it.sets - 1);
@@ -256,6 +321,7 @@ export function dayPlan(week, dayKey, cfg = {}) {
     if (d.type === 'cond') { d.warm = null; d.cool = null; d.type = 'light'; d.title = 'Spokojny tlen'; d.checklist = [{ id: 'tlen', label: 'Spokojny rower albo marsz', dose: '30–40 min', t: 1800, cardio: true, minutes: [30, 40], how: HOW_ROWER }, ...(d.checklist || [])]; delete d.condChoice; }
   }
   if (ph.id === 'fundament' && week === 3 && d.cond === '4x4') d.cond = '3x3';
+  if (bw === 1 && d.condChoice?.[0] === '4x4') d.condChoice = ['3x4'];
   return d;
 }
 
@@ -270,10 +336,10 @@ export function alternatives(exId) {
   return Object.keys(EX).filter(k => k !== exId && EX[k].p === p);
 }
 
-export const MAIN_LIFTS = ['bench', 'pullup_w', 'mostek_hantel', 'wykrok_prz', 'hip_thrust', 'wykrok_wst', 'incline_db', 'wykroki_chodz', 'suitcase'];
+export const MAIN_LIFTS = ['bench', 'pullup_w', 'mostek_hantel', 'wykrok_wst', 'bench_waski', 'wykroki_chodz', 'wykrok_prz', 'hip_thrust', 'incline_db', 'suitcase'];
 
 // Serie rozgrzewkowe przed pierwszą serią roboczą głównego ćwiczenia.
-const BARBELL = ['bench', 'hip_thrust'];
+const BARBELL = ['bench', 'bench_waski', 'hip_thrust'];
 export function rampSets(exId, kg) {
   const ex = EX[exId]; if (!ex || ex.unit !== 'kg' || kg == null) return [];
   if (exId === 'pullup_w') return kg > 5 ? [{ kg: 0, reps: 5 }, { kg: Math.round(kg / 2 / 2.5) * 2.5, reps: 3 }] : [{ kg: 0, reps: 5 }];
