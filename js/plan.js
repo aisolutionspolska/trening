@@ -113,16 +113,30 @@ export const DRILLS = {
   tyl_barku:  { name: 'Tył barku, ręka przez klatkę', dose: '30 s na stronę', t: 30, how: 'Prosta ręka przez klatkę, drugą dociągasz ją za łokieć. Bark w dół, z dala od ucha.' },
   triceps:    { name: 'Triceps za głową', dose: '30 s na stronę', t: 30, how: 'Siedząc, łokieć w górę, dłoń między łopatki. Drugą ręką lekko dociskasz łokieć.' },
   roller_szy: { name: 'Roller: szyja', dose: '1 min', t: 60, how: 'Leżysz, roller pod karkiem. Powoli obracasz głowę w lewo i w prawo, bez nacisku.' },
+  skip:       { name: 'Skipy i podskoki w miejscu', dose: '2 × 20 s', t: 20, how: 'Skip A w miejscu (kolano do biodra, szybka stopa), potem lekkie podskoki z kostek. Szybko, ale bez napinania się.' },
+  pogo_lekko: { name: 'Pogo na pół gwizdka', dose: '2 × 10', how: 'Niskie odbicia z kostek na ok. 50% siły. Stopy szybko odbijają się od podłogi, kolana prawie proste.' },
+  wyjscia:    { name: 'Wyjścia z gumą narastająco', dose: '3 wyjścia: 50, 70, 90%', how: 'Guma na biodrach. 3–4 kroki jak do sprintu, każde wyjście mocniej. Ostatnie prawie na maksa. Przygotowuje do sprintów i skoków.' },
+  dostawne:   { name: 'Kroki dostawne bokiem', dose: '2 × 5 m na stronę', how: 'Nisko na ugiętych nogach, stopy się nie łączą. Pierwsze przejście spokojnie, drugie szybciej.' },
+  pompki_rozg:{ name: 'Pompki na poręczach, narastająco', dose: '5 spokojnie + 3 szybko', how: 'Najpierw 5 spokojnych pompek z pełnym zakresem, potem 3 szybkie, bez odrywania dłoni. Przygotowuje do pompek eksplozywnych i wyciskania.' },
+  biceps_r:   { name: 'Biceps i przedramię przy ścianie', dose: '30 s na stronę', t: 30, how: 'Dłoń płasko na ścianie za sobą, palce w dół, prosta ręka. Powoli obracasz tułów od ściany.' },
   oddech:     { name: 'Oddychanie 90/90', dose: '5 długich oddechów', how: 'Leżysz, stopy na ścianie, biodra i kolana pod kątem prostym. Wdech nosem, długi wydech ustami, żebra opadają w dół, lędźwia płasko.' },
 };
 
 export const WARM = {
+  // plan v3.1
+  gora_moc: ['rower5', 'roller_pl', 'pist_gora', 'passthru', 'pullapart', 'pompki_lop', 'zwis_lop', 'pompki_rozg'],
+  gora_rot: ['rower5', 'roller_pl', 'pist_gora', 'passthru', 'pullapart', 'ksiazka', 'wgs', 'pompki_lop', 'zwis_lop'],
+  dol_moc:  ['rower5', 'pist_dol', 'kostka', 'wgs', 'wymachy', 'mostek', 'wykrok_bw', 'boczny_bw', 'skip', 'pogo_lekko', 'wyjscia'],
+  dol_bok:  ['rower5', 'pist_dol', 'kostka', 'wgs', 'wymachy', 'mostek', 'wykrok_bw', 'boczny_bw', 'dostawne', 'skip', 'pogo_lekko'],
   dol:   ['rower5', 'pist_dol', 'pist_czw', 'kostka', 'wgs', 'wymachy', 'mostek', 'wykrok_bw', 'deadbug_r'],
   gora:  ['rower5', 'roller_pl', 'pist_gora', 'passthru', 'pullapart', 'pompki_lop', 'zwis_lop', 'ksiazka'],
   cale:  ['rower5', 'roller_pl', 'pist_dol', 'pist_czw', 'wgs', 'mostek', 'wykrok_bw', 'pullapart', 'pompki_lop'],
   kond:  ['rower_stop', 'wymachy', 'wgs', 'boczny_bw', 'mostek'],
 };
 export const COOL = {
+  // plan v3.1
+  gora_v3:  ['klatka', 'najszersze', 'tyl_barku', 'triceps', 'biceps_r', 'zginacz', 'oddech'],
+  dol_v3:   ['udo_przod', 'zginacz', 'dwojki', 'zaba', 'czworka', 'lydka', 'pist_dol', 'oddech'],
   dol:   ['udo_przod', 'zginacz', 'dwojki', 'zaba', 'czworka', 'lydka', 'pist_dol', 'oddech'],
   gora:  ['klatka', 'najszersze', 'tyl_barku', 'triceps', 'zginacz', 'roller_szy', 'oddech'],
   cale:  ['udo_przod', 'zginacz', 'dwojki', 'klatka', 'najszersze', 'czworka', 'lydka', 'oddech'],
@@ -237,20 +251,20 @@ const CHK_ORLIK = [
   { id: 'sauna', label: 'Sauna' },
 ];
 export const V3 = {
-  pon: { title: 'Góra A · siła', type: 'strength', intensity: 3, minutes: 65, warm: 'gora', cool: 'gora', items: [
+  pon: { title: 'Góra A · siła', type: 'strength', intensity: 3, minutes: 65, warm: 'gora_moc', cool: 'gora_v3', items: [
     I('pompki_eksp', 3, 3, 90), I('bench', 4, 5, 180, { main: true, s1: 3 }), I('pullup_w', 4, 5, 180, { main: true, s1: 3 }),
     I('dips_w', 2, 8, 120), I('row_incl', 3, 8, 120), I('iso_bark', 4, 6, 60),
     I('pallof_ciezki', 3, 25, 45), I('suitcase', 3, 30, 45) ] },
-  wt: { title: 'Dół A · moc i siła', type: 'strength', intensity: 3, minutes: 65, legs: true, warm: 'dol', cool: 'dol', items: [
+  wt: { title: 'Dół A · moc i siła', type: 'strength', intensity: 3, minutes: 65, legs: true, warm: 'dol_moc', cool: 'dol_v3', items: [
     I('pogo', 2, 10, 60), I('sprint_guma', 6, 1, 90, { s1: 5 }), I('skok_dal', 3, 3, 90), I('lyzwiarz', 3, 3, 60),
     I('wykrok_wst', 4, 6, 180, { main: true, s1: 3 }), I('mostek_hantel', 4, 10, 120, { main: true, s1: 3 }),
     I('nordic', 3, 5, 120), I('wspiecia_jn', 3, 10, 45), I('copenhagen_dyn', 2, 12, 60, { r1: 5 }), I('wykrok_bok', 2, 6, 60), I('deadbug', 2, 8, 45) ] },
   sr: { title: 'Kondycja 4×4 i postawa', type: 'cond', intensity: 2, minutes: 45, warm: 'kond', cool: 'kond', checklist: CHK_SR_V3, condChoice: ['4x4'] },
-  czw: { title: 'Góra B · objętość', type: 'strength', intensity: 3, minutes: 75, warm: 'gora', cool: 'gora', items: [
+  czw: { title: 'Góra B · objętość', type: 'strength', intensity: 3, minutes: 75, warm: 'gora_rot', cool: 'gora_v3', items: [
     I('pallof_punch', 3, 4, 60), I('pivot_rip', 3, 4, 60), I('bench_waski', 3, 8, 150, { main: true }),
     I('incline_db', 3, 10, 90, { s1: 2 }), I('pullup_chin', 3, 10, 90), I('row_poziom', 3, 12, 90), I('lateral', 4, 15, 60, { s1: 3 }),
     I('curl_ez', 3, 10, 60), I('skull_ez', 3, 10, 60), I('curl_hammer', 2, 12, 45), I('lina_tri', 2, 15, 45), I('carry_klatka', 2, 30, 60) ] },
-  pt: { title: 'Dół B · moc w bok', type: 'strength', intensity: 3, minutes: 60, legs: true, warm: 'dol', cool: 'dol', items: [
+  pt: { title: 'Dół B · moc w bok', type: 'strength', intensity: 3, minutes: 60, legs: true, warm: 'dol_bok', cool: 'dol_v3', items: [
     I('marsz_bok', 3, 1, 60), I('skok_jn', 2, 4, 60), I('pogo', 1, 10, 60), I('wykroki_chodz', 3, 10, 120, { main: true }),
     I('stepup', 2, 8, 90), I('mostek_jn', 3, 10, 90, { s1: 2 }), I('slizgi', 3, 12, 90), I('reverse_nordic', 2, 8, 60),
     I('wspiecia_siedz', 3, 15, 45), I('farmer', 3, 30, 60) ] },

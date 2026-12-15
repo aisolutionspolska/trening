@@ -14,7 +14,7 @@ const S = {
   progTab: 'sila', dietDate: dateKey(), open: {}, dt: null, gw: 0,
   meals: [], mealTime: null, mealFilter: 'all', draft: null,
 };
-const APP_VERSION = '10';
+const APP_VERSION = '11';
 const MEALS = [['sniadanie', 'Śniadanie'], ['drugie', '2. śniadanie'], ['obiad', 'Obiad'], ['kolacja', 'Kolacja'], ['przekaski', 'Przekąski']];
 const OPTIONAL = new Set(['drugie', 'przekaski']);
 const app = document.getElementById('app');
@@ -37,7 +37,19 @@ async function load() {
   applyTheme();
 }
 const saveSettings = () => db.put('kv', S.settings, 'settings');
-const saveActive = () => S.active ? db.put('kv', S.active, 'active') : db.del('kv', 'active');
+// Każda zmiana etapu (rozgrzewka / trening / rozciąganie / koniec) zapisuje znacznik czasu.
+const markStage = a => { const st = a.stage || 'main'; if (a._st !== st) { (a.marks ||= []).push({ s: st, at: Date.now() }); a._st = st; } };
+const saveActive = () => { if (S.active) markStage(S.active); return S.active ? db.put('kv', S.active, 'active') : db.del('kv', 'active'); };
+// Sekundy w każdym etapie. Czas na ekranie „Koniec” się nie liczy.
+function stageTimes(a, end = Date.now()) {
+  if (!a?.marks?.length) return null;
+  const t = { warm: 0, main: 0, cool: 0 };
+  a.marks.forEach((m, i) => { const to = a.marks[i + 1]?.at ?? end; if (t[m.s] != null) t[m.s] += Math.max(0, (to - m.at) / 1000); });
+  for (const k in t) t[k] = Math.round(t[k]);
+  return t;
+}
+const tMin = sec => Math.max(sec > 0 ? 1 : 0, Math.round(sec / 60));
+const timesLine = t => [t.warm ? `rozgrzewka ${tMin(t.warm)} min` : '', `trening ${tMin(t.main)} min`, t.cool ? `rozciąganie ${tMin(t.cool)} min` : ''].filter(Boolean).join(' · ');
 async function saveDay(k) { await db.put('days', S.days[k], k); }
 function applyTheme() {
   document.documentElement.dataset.theme = S.settings.theme === 'dark' ? 'dark' : 'light';
@@ -375,7 +387,8 @@ function condLeft() { const c = S.active?.cond; if (!c) return 0; return c.pause
 // ---------- Koniec ----------
 screens.koniec = () => {
   const a = S.active; if (!a) return screens.dzis();
-  const mins = Math.max(1, Math.round((Date.now() - a.startedAt) / 60000));
+  const tt = stageTimes(a);
+  const mins = tt ? tMin(tt.main) : Math.max(1, Math.round((Date.now() - a.startedAt) / 60000));
   const nsets = Object.values(a.done).reduce((n, x) => n + x.length, 0);
   const recs = []; const tips = [];
   a.items.forEach((it, i) => {
@@ -389,10 +402,11 @@ screens.koniec = () => {
   return `<main class="scr">
     <h1>Koniec</h1>
     <div class="grid3 sec" style="display:grid;gap:0">
-      <div><div class="n" style="font-size:28px;font-stretch:125%;line-height:1">${mins}</div><div class="mut sm" style="margin-top:4px">min</div></div>
+      <div><div class="n" style="font-size:28px;font-stretch:125%;line-height:1">${mins}</div><div class="mut sm" style="margin-top:4px">${tt ? 'min treningu' : 'min'}</div></div>
       <div><div class="n" style="font-size:28px;font-stretch:125%;line-height:1">${c && !nsets ? c.doneRounds || 0 : nsets}</div><div class="mut sm" style="margin-top:4px">${c && !nsets ? 'rund' : 'serii'}</div></div>
       <div><div class="n" style="font-size:28px;font-stretch:125%;line-height:1">${recs.length}</div><div class="mut sm" style="margin-top:4px">rekordy</div></div>
     </div>
+    ${tt ? `<div class="mut sm" style="margin-top:-6px">${timesLine(tt)} · razem ${tMin(tt.warm + tt.main + tt.cool)} min</div>` : ''}
     ${recs.length ? `<div><div class="lb k" style="margin-bottom:2px">Rekordy</div>${recs.join('')}</div>` : ''}
     <div class="field"><span class="lb k">Lędźwia</span>
       <div class="seg" style="grid-template-columns:repeat(7,minmax(0,1fr))">${[0, 1, 2, 3, 4, 5, 6].map(n => `<button class="${S.endPain === n ? 'on' : ''}" data-a="pain" data-n="${n}">${n === 6 ? '6+' : n}</button>`).join('')}</div></div>
@@ -450,7 +464,7 @@ screens.zapis = () => {
   const chk = s.checklist ? Object.entries(s.checklist).filter(([, v]) => v).length : 0;
   return `<main class="scr">
     <div class="top"><button class="ib" data-a="back" aria-label="Wróć">${ic('back')}</button></div>
-    <div><h1 style="font-size:30px">${esc(s.title)}</h1><div class="mut sm" style="margin-top:6px">${fmtShort(parseKey(s.date))} · ${Math.max(1, Math.round(((s.endedAt || 0) - (s.startedAt || 0)) / 60000))} min${s.painAfter != null ? ` · lędźwia ${s.painAfter}` : ''}</div></div>
+    <div><h1 style="font-size:30px">${esc(s.title)}</h1><div class="mut sm" style="margin-top:6px">${fmtShort(parseKey(s.date))} · ${s.times ? timesLine(s.times) : `${Math.max(1, Math.round(((s.endedAt || 0) - (s.startedAt || 0)) / 60000))} min`}${s.painAfter != null ? ` · lędźwia ${s.painAfter}` : ''}</div></div>
     ${hrSection(s)}
     ${ex}
     ${s.cond ? `<div class="sec" style="gap:4px"><div class="n" style="font-size:16px">${COND_VARIANTS[s.cond.variant]?.name || ''}</div><div class="mut sm">${s.cond.rounds} rund${s.cond.rpe ? ` · RPE ${s.cond.rpe}` : ''}</div>${hrCondRounds(s)}</div>` : ''}
@@ -864,6 +878,7 @@ async function saveSession() {
   const a = S.active; if (!a) return;
   const ses = {
     id: a.id, date: a.date, dayKey: a.dayKey, week: a.week, title: a.title, type: a.type, startedAt: a.startedAt, endedAt: Date.now(),
+    times: stageTimes(a),
     exercises: a.items.map((it, i) => ({ ex: it.ex, idx: it.idx, target: it.target, sets: a.done[i] || [] })).filter(e => e.sets.length),
     cond: a.cond ? { variant: a.cond.variant, rounds: a.cond.doneRounds || 0, rpe: a.cond.rpe ?? null } : null,
     painAfter: S.endPain, checklist: a.checklist || null,
