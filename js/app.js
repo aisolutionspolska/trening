@@ -1,7 +1,7 @@
 import { db, uid, exportAll, importAll, setSessionHook, setDayHook, setMealHook } from './db.js';
 import { initSync, syncNow, setToken, hasToken, markDirty, markDay, markMeal, entryFromMeal, status as syncStatus } from './sync.js';
 import { EX, dayPlan, baseItems, variantOf, alternatives, phaseFor, DAY_KEYS, DAY_SHORT, COND_VARIANTS, MAIN_LIFTS,
-  registerCustom, isBanned, PATTERN_NAMES, DRILLS, rampSets } from './plan.js';
+  registerCustom, isBanned, PATTERN_NAMES, DRILLS, rampSets, V3_FROM } from './plan.js';
 import { dateKey, parseKey, addDays, mondayOf, weekNumber, fmtShort, fmtNum, fmtKg, fmtClock,
   FEEL, targetFor, bestSet, e1rm, macros, sumMacros, mealSum, pad } from './logic.js';
 import { BASE, searchOFF, byBarcode, canScan } from './food.js';
@@ -14,7 +14,7 @@ const S = {
   progTab: 'sila', dietDate: dateKey(), open: {}, dt: null, gw: 0,
   meals: [], mealTime: null, mealFilter: 'all', draft: null,
 };
-const APP_VERSION = '12';
+const APP_VERSION = '13';
 const MEALS = [['sniadanie', 'Śniadanie'], ['drugie', '2. śniadanie'], ['obiad', 'Obiad'], ['kolacja', 'Kolacja'], ['przekaski', 'Przekąski']];
 const OPTIONAL = new Set(['drugie', 'przekaski']);
 const app = document.getElementById('app');
@@ -26,6 +26,7 @@ async function load() {
   const st = await db.get('kv', 'settings');
   S.settings = { ...DEFAULTS, ...(st || {}) };
   if (!S.settings.startDate) { S.settings.startDate = dateKey(mondayOf(new Date())); await saveSettings(); }
+  if (!S.settings.startFix23) { S.settings.startDate = '2026-11-23'; S.settings.startFix23 = true; await saveSettings(); }
   registerCustom(S.settings.customEx);
   const dk = await db.keys('days'); const dv = await db.all('days');
   S.days = {}; dk.forEach((k, i) => { S.days[k] = dv[i]; });
@@ -204,8 +205,8 @@ function setsDoneFor(ses, active, item, i) {
 }
 function drillsDone(ids, map) { return (ids || []).filter(id => map?.[id]).length; }
 screens.tydzien = () => {
-  const cw = curWeek(); const w = Math.max(1, cw + S.gw); const ph = phaseFor(w); const nx = w === cw ? nextSlot() : null;
-  const inBlock = w <= 2 ? [w, 2] : w <= 6 ? [w - 2, 4] : w <= 11 ? [w - 6, 5] : [1, 1];
+  const cw = curWeek(); const w = Math.max(V3_FROM, cw + S.gw); const ph = phaseFor(w); const nx = w === cw ? nextSlot() : null;
+  const inBlock = w >= V3_FROM ? [((w - V3_FROM) % 4) + 1, 4] : w <= 2 ? [w, 2] : w <= 6 ? [w - 2, 4] : w <= 11 ? [w - 6, 5] : [1, 1];
   const blocks = DAY_KEYS.map(dk => {
     const pl = plan(w, dk); const ses = slotSession(w, dk); const act = isActiveSlot(w, dk) ? S.active : null;
     const tag = ses ? ic('check', 18, 2.4) : act ? '<span class="pill">Teraz</span>' : dk === nx ? '<span class="pill">Następny</span>' : quads(pl.intensity);
@@ -226,8 +227,8 @@ screens.tydzien = () => {
       <div class="row ghead"><span><b>${DAY_SHORT[dk]}</b>${esc(pl.title)}</span>${tag}</div>${grid}</button>`;
   }).join('');
   return `<main class="scr has-nav">
-    <div class="row" style="align-items:center"><h1>Tydzień ${w}</h1>
-      <div style="display:flex;gap:4px"><button class="ib box" data-a="gw" data-d="-1" aria-label="Poprzedni tydzień" ${w <= 1 ? 'disabled style="opacity:.3"' : ''}>${ic('back', 20)}</button><button class="ib box" data-a="gw" data-d="1" aria-label="Następny tydzień">${ic('next', 20)}</button></div></div>
+    <div class="row" style="align-items:center"><h1>Tydzień ${w - V3_FROM + 1}</h1>
+      <div style="display:flex;gap:4px"><button class="ib box" data-a="gw" data-d="-1" aria-label="Poprzedni tydzień" ${w <= V3_FROM ? 'disabled style="opacity:.3"' : ''}>${ic('back', 20)}</button><button class="ib box" data-a="gw" data-d="1" aria-label="Następny tydzień">${ic('next', 20)}</button></div></div>
     <div class="row" style="margin-top:-8px"><span class="n" style="font-size:15px">${ph.name}</span>${w !== cw ? `<button class="lnk" style="height:28px" data-a="gw0">Ten tydzień</button>` : ''}</div>
     <div class="segs">${Array.from({ length: inBlock[1] }, (_, i) => `<span class="${i + 1 < inBlock[0] ? 'd' : i + 1 === inBlock[0] ? 'c' : ''}"></span>`).join('')}</div>
     <div class="gweek">${blocks}</div>
@@ -977,7 +978,7 @@ const A = {
   dayOff: async () => { const k = tKey(); S.days[k] = { ...(S.days[k] || {}), off: true }; await saveDay(k); toast('Dziś wolne', async () => { S.days[k].off = false; await saveDay(k); }); },
   offUndo: async () => { const k = tKey(); S.days[k].off = false; await saveDay(k); render(); },
   open: d => go('podglad', { dk: d.dk, w: Number(d.w) }),
-  gw: d => { S.gw = Math.max(1 - curWeek(), S.gw + Number(d.d)); render(); },
+  gw: d => { S.gw = Math.max(V3_FROM - curWeek(), S.gw + Number(d.d)); render(); },
   gw0: () => { S.gw = 0; render(); },
   how: d => { S.open = { ...S.open, [d.id]: !S.open[d.id] }; render(); },
   drillInfo: d => { S.sheet = { type: 'drillInfo', k: d.k }; render(); },
