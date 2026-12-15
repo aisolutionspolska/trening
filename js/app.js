@@ -14,7 +14,7 @@ const S = {
   progTab: 'sila', dietDate: dateKey(), open: {}, dt: null, gw: 0,
   meals: [], mealTime: null, mealFilter: 'all', draft: null,
 };
-const APP_VERSION = '11';
+const APP_VERSION = '12';
 const MEALS = [['sniadanie', 'Śniadanie'], ['drugie', '2. śniadanie'], ['obiad', 'Obiad'], ['kolacja', 'Kolacja'], ['przekaski', 'Przekąski']];
 const OPTIONAL = new Set(['drugie', 'przekaski']);
 const app = document.getElementById('app');
@@ -45,6 +45,15 @@ function stageTimes(a, end = Date.now()) {
   if (!a?.marks?.length) return null;
   const t = { warm: 0, main: 0, cool: 0 };
   a.marks.forEach((m, i) => { const to = a.marks[i + 1]?.at ?? end; if (t[m.s] != null) t[m.s] += Math.max(0, (to - m.at) / 1000); });
+  for (const k in t) t[k] = Math.round(t[k]);
+  return t;
+}
+// Sesje z zegarka: czasy etapów z osi czasu [sekunda od startu, etykieta].
+function timesOf(s) {
+  if (s.times) return s.times;
+  const tl = s.timeline; if (!tl?.length) return null;
+  const end = ((s.endedAt || 0) - (s.startedAt || 0)) / 1000; const t = { warm: 0, main: 0, cool: 0 };
+  tl.forEach(([at, l], i) => { const to = tl[i + 1]?.[0] ?? end; const d = Math.max(0, to - at); if (l === 'warm') t.warm += d; else if (l === 'cool') t.cool += d; else if (l !== 'summary') t.main += d; });
   for (const k in t) t[k] = Math.round(t[k]);
   return t;
 }
@@ -464,7 +473,7 @@ screens.zapis = () => {
   const chk = s.checklist ? Object.entries(s.checklist).filter(([, v]) => v).length : 0;
   return `<main class="scr">
     <div class="top"><button class="ib" data-a="back" aria-label="Wróć">${ic('back')}</button></div>
-    <div><h1 style="font-size:30px">${esc(s.title)}</h1><div class="mut sm" style="margin-top:6px">${fmtShort(parseKey(s.date))} · ${s.times ? timesLine(s.times) : `${Math.max(1, Math.round(((s.endedAt || 0) - (s.startedAt || 0)) / 60000))} min`}${s.painAfter != null ? ` · lędźwia ${s.painAfter}` : ''}</div></div>
+    <div><h1 style="font-size:30px">${esc(s.title)}</h1><div class="mut sm" style="margin-top:6px">${fmtShort(parseKey(s.date))} · ${timesOf(s) ? timesLine(timesOf(s)) : `${Math.max(1, Math.round(((s.endedAt || 0) - (s.startedAt || 0)) / 60000))} min`}${s.painAfter != null ? ` · lędźwia ${s.painAfter}` : ''}</div></div>
     ${hrSection(s)}
     ${ex}
     ${s.cond ? `<div class="sec" style="gap:4px"><div class="n" style="font-size:16px">${COND_VARIANTS[s.cond.variant]?.name || ''}</div><div class="mut sm">${s.cond.rounds} rund${s.cond.rpe ? ` · RPE ${s.cond.rpe}` : ''}</div>${hrCondRounds(s)}</div>` : ''}
